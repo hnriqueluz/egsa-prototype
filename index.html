@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <title>EGSA DO BRASIL - SISTEMA DE CONTROLE E GESTÃO DE RECEBIMENTO DE GASES</title>
+    <link rel="icon" type="image/png" href="/assets/aistudio/logo_6bc9fbd0.png" />
+    <meta name="description" content="Single Page Application corporativa para controle, conferência e gestão de recebimento de gases industriais da EGSA do Brasil." />
+    <meta property="og:title" content="EGSA DO BRASIL - SISTEMA DE CONTROLE E GESTÃO DE RECEBIMENTO DE GASES" />
+    <meta property="og:description" content="Controle de pátio mobile-first, cálculo matemático de conversão, evidência fotográfica e dashboard gerencial em tempo real." />
+    <meta property="og:type" content="website" />
+    
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Inline theme initialization script to prevent flashing -->
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('egsa_theme_preference') || 'light';
+          var activeTheme = saved;
+          if (saved === 'auto') {
+            activeTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-theme', activeTheme);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

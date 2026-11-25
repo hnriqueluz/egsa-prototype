@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "Recebimento": {
+      "title": "Recebimento",
+      "description": "Registro de recebimento de gases industriais da EGSA do Brasil",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador único do recebimento"
+        },
+        "dataRecebimento": {
+          "type": "string",
+          "description": "Data do recebimento no formato AAAA-MM-DD"
+        },
+        "itemGas": {
+          "type": "string",
+          "description": "Código e descrição do gás do cadastro mestre"
+        },
+        "fornecedor": {
+          "type": "string",
+          "description": "Nome do fornecedor homologado correspondente ao item"
+        },
+        "quantidade": {
+          "type": "number",
+          "description": "Quantidade recebida na unidade original"
+        },
+        "unidade": {
+          "type": "string",
+          "description": "Unidade de medida informada"
+        },
+        "fatorConversao": {
+          "type": "number",
+          "description": "Fator de conversão aplicado conforme regras da EGSA"
+        },
+        "quantidadeConvertida": {
+          "type": "number",
+          "description": "Quantidade multiplicada pelo fator de conversão"
+        },
+        "setor": {
+          "type": "string",
+          "description": "Setor de destino dentro da EGSA"
+        },
+        "responsavel": {
+          "type": "string",
+          "description": "Nome do colaborador responsável pelo recebimento"
+        },
+        "numeroNotaFiscal": {
+          "type": "string",
+          "description": "Número da Nota Fiscal de entrega"
+        },
+        "conferenciaQuantidade": {
+          "type": "string",
+          "description": "Status de conferência da quantidade (Conforme, Com divergência, Pendente)"
+        },
+        "condicaoEmbalagens": {
+          "type": "string",
+          "description": "Condição física dos cilindros ou cestas (Conforme, Com avaria, Pendente de avaliação)"
+        },
+        "documentacaoConferida": {
+          "type": "string",
+          "description": "Status da documentação física/fiscal (Sim, Não, Pendente)"
+        },
+        "observacoes": {
+          "type": "string",
+          "description": "Observações operacionais ou anotações de divergência"
+        },
+        "fotoUrl": {
+          "type": "string",
+          "description": "Evidência fotográfica em base64 ou URL de armazenamento"
+        },
+        "statusConformidade": {
+          "type": "string",
+          "description": "Classificação final do recebimento: conforme, pendente ou divergencia"
+        },
+        "criadoPorEmail": {
+          "type": "string",
+          "description": "E-mail do operador ou usuário que efetuou o registro"
+        },
+        "criadoPorUid": {
+          "type": "string",
+          "description": "UID de autenticação do operador"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Data e hora do registro no sistema"
+        }
+      },
+      "required": [
+        "dataRecebimento",
+        "itemGas",
+        "fornecedor",
+        "quantidade",
+        "unidade",
+        "fatorConversao",
+        "quantidadeConvertida",
+        "setor",
+        "responsavel",
+        "numeroNotaFiscal",
+        "conferenciaQuantidade",
+        "condicaoEmbalagens",
+        "documentacaoConferida"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Usuário com privilégios de Master Admin na EGSA",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "E-mail autorizado como master"
+        },
+        "role": {
+          "type": "string",
+          "description": "Papel administrativo (master_admin)"
+        },
+        "nome": {
+          "type": "string",
+          "description": "Nome completo do administrador"
+        },
+        "ativo": {
+          "type": "boolean",
+          "description": "Se o acesso master está ativo"
+        }
+      },
+      "required": [
+        "email",
+        "role",
+        "ativo"
+      ]
+    }
+  },
+  "firestore": {
+    "/recebimentos/{recebimentoId}": {
+      "schema": "Recebimento",
+      "description": "Coleção com todos os recebimentos de gases industriais"
+    },
+    "/admins/{userId}": {
+      "schema": "AdminUser",
+      "description": "Coleção de permissões administrativas dos usuários master"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // TODO: Substituir o placeholder abaixo pelos e-mails/UIDs reais na coleção /admins após implementar Firebase Auth (ver docs/HANDOFF.md)
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email in ['admin@example.com'] ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRecebimento(data) {
+      return data.keys().hasAll([
+        'dataRecebimento', 'itemGas', 'fornecedor', 'quantidade', 'unidade',
+        'fatorConversao', 'quantidadeConvertida', 'setor', 'responsavel',
+        'numeroNotaFiscal', 'conferenciaQuantidade', 'condicaoEmbalagens', 'documentacaoConferida'
+      ]) &&
+      data.dataRecebimento is string && data.dataRecebimento.size() <= 32 &&
+      data.itemGas is string && data.itemGas.size() <= 256 &&
+      data.fornecedor is string && data.fornecedor.size() <= 100 &&
+      data.quantidade is number && data.quantidade > 0 &&
+      data.unidade is string && data.unidade.size() <= 30 &&
+      data.fatorConversao is number && data.fatorConversao > 0 &&
+      data.quantidadeConvertida is number && data.quantidadeConvertida >= 0 &&
+      data.setor is string && data.setor.size() <= 100 &&
+      data.responsavel is string && data.responsavel.size() <= 100 &&
+      data.numeroNotaFiscal is string && data.numeroNotaFiscal.size() <= 100;
+    }
+
+    // Coleção de recebimentos de gases
+    match /recebimentos/{recebimentoId} {
+      allow read: if true; // Leitura permitida para exibição operacional e painel
+      allow create: if isValidId(recebimentoId) && isValidRecebimento(request.resource.data);
+      allow update: if isValidId(recebimentoId);
+      allow delete: if isValidId(recebimentoId);
+    }
+
+    // Ponto de teste de conectividade
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // Coleção de Administradores Master
+    match /admins/{userId} {
+      allow read, write: if isMasterAdmin();
+    }
+  }
+}

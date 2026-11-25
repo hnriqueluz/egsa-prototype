@@ -1,0 +1,279 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* Brand and Accent */
+  --brand: #17375E;
+  --brand-hover: #112B4B;
+  --brand-soft: #EAF0F7;
+  --accent: #0284C7;
+
+  /* Neutrals */
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-2: #F1F5F9;
+  --border: #E2E8F0;
+
+  /* Typography Colors */
+  --text: #0F172A;
+  --text-muted: #64748B;
+  --text-faint: #94A3B8;
+
+  /* Semantic (Soft BG / Text) */
+  --success-bg: #DCFCE7;
+  --success-text: #15803D;
+  --warning-bg: #FEF3C7;
+  --warning-text: #B45309;
+  --danger-bg: #FEE2E2;
+  --danger-text: #B91C1C;
+  --neutral-bg: #F1F5F9;
+  --neutral-text: #475569;
+
+  /* Shadows (Only dropdowns/modals) */
+  --shadow-overlay: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1 {
+    font-size: 24px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+
+  h2 {
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  h3 {
+    font-size: 16px;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* Normalização estrita para inputs nativos de Data e Hora no WebKit / iOS Safari / Mobile */
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    display: block;
+    margin: 0;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value {
+    text-align: left;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    line-height: normal;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.65;
+  }
+}
+
+/* Regras específicas para o seletor #formulario-data-horario */
+#formulario-data-horario {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#formulario-data-horario input[type="date"],
+#formulario-data-horario input[type="time"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  height: 48px !important;
+  max-height: 48px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  line-height: 48px !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  display: block !important;
+}
+
+#formulario-data-horario input[type="date"]::-webkit-date-and-time-value,
+#formulario-data-horario input[type="time"]::-webkit-date-and-time-value {
+  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 48px !important;
+}
+
+#formulario-data-horario input[type="date"]::-webkit-calendar-picker-indicator,
+#formulario-data-horario input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+/* Keyframes para Navegação Orbital com aceleração por GPU */
+@keyframes orbitalSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitalCounterSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.animate-orbital-spin {
+  animation: orbitalSpin 20s linear infinite;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.animate-orbital-counterspin {
+  animation: orbitalCounterSpin 20s linear infinite;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+/* App Shell Container */
+.app-shell-container {
+  max-width: 1280px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .app-shell-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* Tabular figures for data tables, metrics and inputs */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* JetBrains Mono strictly for NF and gas codes */
+.font-mono-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom crisp scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #CBD5E1;
+}
+
+/* Transitions and motion rules (respecting prefers-reduced-motion) */
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageFadeIn 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Shimmer 6s Infinite Loop for 3D Perspective Cards */
+@keyframes shimmerSlide {
+  0% {
+    transform: translateX(-180%) rotate(45deg);
+  }
+  100% {
+    transform: translateX(180%) rotate(45deg);
+  }
+}
+
+.animate-shimmer-6s {
+  animation: shimmerSlide 6s infinite linear;
+  will-change: transform;
+}
