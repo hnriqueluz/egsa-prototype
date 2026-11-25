@@ -40,6 +40,8 @@ O acesso às visões gerenciais (**Dashboard** e **Tabela**), edição, exclusã
 ## Documentação do projeto
 
 - `CLAUDE.md` — guia rápido de arquitetura, comandos, convenções e restrições.
+- `docs/PRD.md` — requisitos de produto, personas, métricas e escopo funcional/não funcional.
+- `docs/BLUEPRINT.md` — service blueprint ponta a ponta, governança e plano de entrega em fases.
 - `docs/HANDOFF.md` — pendências priorizadas (P0/P1/P2), itens não verificados e decisões pendentes.
 - `docs/ARCHITECTURE.md` — camadas, fluxos de dados, OCR e exportações.
 - `docs/BUSINESS_RULES.md` — regras extraídas do código e possíveis inconsistências.

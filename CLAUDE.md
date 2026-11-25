@@ -37,6 +37,8 @@ Aplicação web para registro operacional no pátio, conferência de conformidad
 - **Fonte única**: não duplicar regras nem listas de pendências neste arquivo; consultar os documentos em `docs/`.
 
 ## Documentação de referência
+- Visão de produto e requisitos (PRD): `docs/PRD.md`
+- Blueprint operacional, de governança e fases: `docs/BLUEPRINT.md`
 - Arquitetura e fluxo OCR/dados: `docs/ARCHITECTURE.md`
 - Regras de negócio e inconsistências: `docs/BUSINESS_RULES.md`
 - Contrato de dados e mapeamento PT/EN do Firestore: `docs/DATA_CONTRACT.md`
