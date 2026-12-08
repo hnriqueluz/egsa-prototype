@@ -1,9 +1,10 @@
 /**
- * Utilitário para aplicação de carimbo de data/hora e identificação EGSA sobre imagens capturadas
+ * Utilitário para aplicação de carimbo de data/hora e identificação da empresa sobre imagens capturadas
  */
 export async function applyWatermark(
   imageSource: File | Blob | string,
   metadata: {
+    companyName?: string;
     invoiceNumber?: string;
     gasName?: string;
     responsiblePerson?: string;
@@ -22,8 +23,8 @@ export async function applyWatermark(
         return;
       }
 
-      // Limitar largura máxima a 1280px para equilíbrio ideal de qualidade e leveza
-      const MAX_WIDTH = 1280;
+      // Limitar largura máxima a 960px para equilíbrio ideal de qualidade e leveza (máx ~90KB)
+      const MAX_WIDTH = 960;
       let width = img.width;
       let height = img.height;
 
@@ -57,7 +58,7 @@ export async function applyWatermark(
       ctx.fillStyle = '#0284C7';
       ctx.fillRect(0, height - barHeight - 20, width, 2);
 
-      // Texto: Identificação EGSA + Data/Hora
+      // Texto: Identificação Empresa + Data/Hora
       const now = metadata.customDateTime ? new Date(metadata.customDateTime) : new Date();
       const dateStr = now.toLocaleDateString('pt-BR');
       const timeStr = now.toLocaleTimeString('pt-BR');
@@ -67,8 +68,9 @@ export async function applyWatermark(
       ctx.fillStyle = '#FFFFFF';
       ctx.textBaseline = 'top';
 
-      // Linha 1: EGSA DO BRASIL · CARIMBO OPERACIONAL DE PÁTIO
-      const line1 = `EGSA DO BRASIL · RECEBIMENTO OPERACIONAL`;
+      // Linha 1: EMPRESA · RECEBIMENTO OPERACIONAL
+      const companyLabel = (metadata.companyName || 'EGSA DO BRASIL').toUpperCase();
+      const line1 = `${companyLabel} · RECEBIMENTO OPERACIONAL`;
       ctx.fillText(line1, padding, height - barHeight + padding);
 
       // Linha 1 à direita: Data e Hora
@@ -86,8 +88,8 @@ export async function applyWatermark(
       const line2 = `${nfPart}${respPart}${gasPart}`;
       ctx.fillText(line2, padding, height - barHeight + padding + lineHeight);
 
-      // Exportar como JPEG otimizado
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      // Exportar como JPEG otimizado (~70-110KB)
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
       resolve(dataUrl);
     };
 

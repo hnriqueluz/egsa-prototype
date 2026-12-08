@@ -1,0 +1,278 @@
+{
+  "schema_version": "1.0",
+  "config_name": "cadastro_mult empresas_controle_recebimento_gases",
+  "language": "pt-BR",
+  "purpose": "Configuração de cadastros por empresa para o aplicativo Controle de Recebimento de Gás.",
+  "integration_instructions": {
+    "mode": "adicionar_empresas_ao_perfil_existente",
+    "preserve_existing_primary_company": true,
+    "do_not_replace_or_overwrite_existing_profile": true,
+    "company_isolation": "Cada empresa deve possuir seus próprios gases, fornecedores, setores, unidades e regras de conversão.",
+    "company_selection": "O usuário deve selecionar a empresa antes de consultar ou registrar recebimentos.",
+    "data_isolation": "Filtrar formulários, listas, registros, indicadores e relatórios pela empresa selecionada.",
+    "avoid_cross_company_mixing": true,
+    "unknown_fields": "Não inventar dados ausentes; manter listas vazias quando a planilha não informar o dado."
+  },
+  "shared_options": {
+    "units": [
+      {
+        "name": "Unidade",
+        "conversion_factor": 1
+      },
+      {
+        "name": "Kg",
+        "conversion_factor": 1
+      },
+      {
+        "name": "Litro",
+        "conversion_factor": 1
+      },
+      {
+        "name": "m³",
+        "conversion_factor": 1
+      },
+      {
+        "name": "Cilindro",
+        "conversion_factor": 10
+      },
+      {
+        "name": "Cesta",
+        "conversion_factor": 120
+      }
+    ],
+    "conference_statuses": [
+      "Conforme",
+      "Com divergência",
+      "Pendente"
+    ]
+  },
+  "companies": [
+    {
+      "company_id": "MILLENIUM",
+      "display_name": "MILLENIUM",
+      "source_file": "Controle_Recebimento_Gas_MILLENIUM.xlsx",
+      "gas_items": [
+        {
+          "code_and_description": "02.05.02.0001 - ARGONIO GASOSO #CIL K 7 M3",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.02.0008 - MISTURA SOLDA FERRO 15  - ACO CARBONO",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.02.0002 - MISTURA PARA SOLDAGEM AR/CO2 98/2, NF 54312",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.01.0005 - CILINDRO OXIGENIO",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.01.0004 - CILINDRO STARGOLD PLUS",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.02.0010 - NITROGÊNIO INDUSTRIAL COMPRIMIDO, CILINDRO, ONU 1066, CLASSE 2.2",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.02.0014 - HÉLIO COMPRIMIDO, PUREZA 4.5, ONU 1046, CLASSE 2.2 NF 616028",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "02.05.02.0013 - DIÓXIDO DE CARBONO, CILINDRO, ONU 1013, CLASSE 2.2 NF 616030",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "DESP-21 - DESPESAS COM GAS - FORNO",
+          "supplier": "Nacional"
+        },
+        {
+          "code_and_description": "DESP-21 - DESPESAS COM GAS - COZINHA",
+          "supplier": "Nacional"
+        },
+        {
+          "code_and_description": "DESP-11 - DESPESAS CILINDRO GAS GLP P20 KG - EMPILHADEIRA",
+          "supplier": "GH Granado"
+        }
+      ],
+      "units": [
+        "Unidade",
+        "Kg",
+        "Litro",
+        "m³",
+        "Cilindro",
+        "Cesta"
+      ],
+      "suppliers": [
+        "Messer",
+        "Nacional",
+        "GH Granado"
+      ],
+      "sectors": [
+        "Produção",
+        "Cozinha"
+      ],
+      "conference_statuses": [
+        "Conforme",
+        "Com divergência",
+        "Pendente"
+      ],
+      "conversion_rules": {
+        "unit_factors": {
+          "Unidade": 1,
+          "Kg": 1,
+          "Litro": 1,
+          "m³": 1,
+          "Cilindro": 10,
+          "Cesta": 120
+        },
+        "item_exceptions": [
+          {
+            "item_reference": "DESP-002 - GAS EMPILHADEIRA",
+            "factor": 1,
+            "application": "Qualquer unidade, inclusive Cilindro"
+          }
+        ],
+        "general_rule_note": "A quantidade original é preservada. Gás de empilhadeira × 1 (prioritário); demais itens: Cilindro × 10, Cesta × 120 e outras unidades × 1."
+      },
+      "source_observations": [
+        "A planilha lista o item de empilhadeira como 'DESP-11 - DESPESAS CILINDRO GAS GLP P20 KG - EMPILHADEIRA', enquanto a exceção de conversão está identificada como 'DESP-002 - GAS EMPILHADEIRA'. Não presumir que sejam o mesmo cadastro sem confirmação."
+      ]
+    },
+    {
+      "company_id": "DRINO",
+      "display_name": "DRINO",
+      "source_file": "Controle_Recebimento_Gas_DRINO.xlsx",
+      "gas_items": [
+        {
+          "code_and_description": "MPA.000001 - GAS COMPRIMIDO MISTURA 20% AR 80% CO2 CIL. 10 M3 40 L",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "MPA.000087 - CILINDRO ARGÔNIO 99% SOLDA TIG",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "MPP.000536 - CILINDRO DE NITROGÊNIO INDUSTRIAL 40L - 8 M³",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "MPA.000095 - MISTURA PARA SOLDAGEM AR/CO2 85/15, CILINDRO, ONU 1956, CLASSE 2.2",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "DES.000012 - CILINDRO DE GAS GLP P-20 (USO NA EMPILHADEIRA)",
+          "supplier": "Jaguarigas"
+        }
+      ],
+      "units": [
+        "Unidade",
+        "Kg",
+        "Litro",
+        "m³",
+        "Cilindro",
+        "Cesta"
+      ],
+      "suppliers": [
+        "Messer",
+        "Jaguarigas"
+      ],
+      "sectors": [
+        "Produção"
+      ],
+      "conference_statuses": [
+        "Conforme",
+        "Com divergência",
+        "Pendente"
+      ],
+      "conversion_rules": {
+        "unit_factors": {
+          "Unidade": 1,
+          "Kg": 1,
+          "Litro": 1,
+          "m³": 1,
+          "Cilindro": 10,
+          "Cesta": 120
+        },
+        "item_exceptions": [
+          {
+            "item_reference": "DESP-002 - GAS EMPILHADEIRA",
+            "factor": 1,
+            "application": "Qualquer unidade, inclusive Cilindro"
+          }
+        ],
+        "general_rule_note": "A quantidade original é preservada. Gás de empilhadeira × 1 (prioritário); demais itens: Cilindro × 10, Cesta × 120 e outras unidades × 1."
+      },
+      "source_observations": [
+        "A planilha lista o item de empilhadeira como 'DES.000012 - CILINDRO DE GAS GLP P-20 (USO NA EMPILHADEIRA)', enquanto a exceção de conversão está identificada como 'DESP-002 - GAS EMPILHADEIRA'. Não presumir que sejam o mesmo cadastro sem confirmação."
+      ]
+    },
+    {
+      "company_id": "ARCPIRA",
+      "display_name": "ARCPIRA",
+      "source_file": "Controle_Recebimento_Gas_ARCPIRA.xlsx",
+      "gas_items": [
+        {
+          "code_and_description": "0717.000.033 - ARGONIO COMPRIMIDO, CILINDRO, ONU 1006, CLASSE 2.2",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "0717.000.030 - MISTURA PARA SOLDAGEM AR/CO2 85/15, CILINDRO, ONU 1956, CLASSE 2.2",
+          "supplier": "Messer"
+        },
+        {
+          "code_and_description": "0700.000.015 - DIOXIDO CARBONO CIL K 25KG",
+          "supplier": "Messer"
+        }
+      ],
+      "units": [
+        "Unidade",
+        "Kg",
+        "Litro",
+        "m³",
+        "Cilindro",
+        "Cesta"
+      ],
+      "suppliers": [
+        "Messer"
+      ],
+      "sectors": [
+        "Produção"
+      ],
+      "conference_statuses": [
+        "Conforme",
+        "Com divergência",
+        "Pendente"
+      ],
+      "conversion_rules": {
+        "unit_factors": {
+          "Unidade": 1,
+          "Kg": 1,
+          "Litro": 1,
+          "m³": 1,
+          "Cilindro": 10,
+          "Cesta": 120
+        },
+        "item_exceptions": [
+          {
+            "item_reference": "DESP-002 - GAS EMPILHADEIRA",
+            "factor": 1,
+            "application": "Qualquer unidade, inclusive Cilindro"
+          }
+        ],
+        "general_rule_note": "A quantidade original é preservada. Gás de empilhadeira × 1 (prioritário); demais itens: Cilindro × 10, Cesta × 120 e outras unidades × 1."
+      },
+      "source_observations": [
+        "A exceção de conversão para 'DESP-002 - GAS EMPILHADEIRA' consta na planilha, mas esse item não aparece na lista de gases da ARCPIRA."
+      ]
+    }
+  ],
+  "validation_notes": [
+    "As três planilhas informam os mesmos fatores gerais: Unidade = 1; Kg = 1; Litro = 1; m³ = 1; Cilindro = 10; Cesta = 120.",
+    "As três planilhas incluem a exceção DESP-002 - GAS EMPILHADEIRA com fator 1, aplicável a qualquer unidade, inclusive Cilindro.",
+    "Não foi informado um nome empresarial completo ou CNPJ para MILLENIUM, DRINO ou ARCPIRA; foram mantidos os identificadores dos arquivos.",
+    "Os campos de responsável, registros históricos e dados de recebimentos não foram incorporados; o arquivo contém cadastros e regras para parametrização do aplicativo."
+  ]
+}

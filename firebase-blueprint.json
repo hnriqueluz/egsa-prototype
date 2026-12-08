@@ -9,6 +9,18 @@
           "type": "string",
           "description": "Identificador único do recebimento"
         },
+        "empresaId": {
+          "type": "string",
+          "description": "Identificador da empresa do grupo (EGSA, MILLENIUM, DRINO, ARCPIRA)"
+        },
+        "companyId": {
+          "type": "string",
+          "description": "Alias em inglês do identificador da empresa selecionada"
+        },
+        "empresaNome": {
+          "type": "string",
+          "description": "Nome de exibição da empresa selecionada"
+        },
         "dataRecebimento": {
           "type": "string",
           "description": "Data do recebimento no formato AAAA-MM-DD"
@@ -81,6 +93,10 @@
           "type": "string",
           "description": "UID de autenticação do operador"
         },
+        "items": {
+          "type": "array",
+          "description": "Lista detalhada de itens de gás quando há múltiplos gases no mesmo recebimento"
+        },
         "createdAt": {
           "type": "string",
           "description": "Data e hora do registro no sistema"
@@ -100,6 +116,63 @@
         "conferenciaQuantidade",
         "condicaoEmbalagens",
         "documentacaoConferida"
+      ]
+    },
+    "CompanyConfig": {
+      "title": "CompanyConfig",
+      "description": "Configuração dinâmica de catálogo de gases, fornecedores, setores e regras de conversão por unidade de negócio",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "description": "Identificador da unidade de negócio (EGSA, MILLENIUM, DRINO, ARCPIRA)"
+        },
+        "gasCatalog": {
+          "type": "array",
+          "description": "Catálogo de gases homologados com indicador ativo/inativo"
+        },
+        "suppliers": {
+          "type": "array",
+          "description": "Lista de fornecedores homologados"
+        },
+        "sectors": {
+          "type": "array",
+          "description": "Lista de setores de destino"
+        },
+        "units": {
+          "type": "array",
+          "description": "Unidades de medida permitidas"
+        },
+        "defaultUnit": {
+          "type": "string",
+          "description": "Unidade padrão do formulário"
+        },
+        "defaultSector": {
+          "type": "string",
+          "description": "Setor padrão do formulário"
+        },
+        "conversionRules": {
+          "type": "object",
+          "description": "Multiplicadores por unidade, exceções prioritárias e nota geral"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Data ISO da última atualização na Central de Controle"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Usuário que salvou a última configuração"
+        }
+      },
+      "required": [
+        "companyId",
+        "gasCatalog",
+        "suppliers",
+        "sectors",
+        "units",
+        "defaultUnit",
+        "defaultSector",
+        "conversionRules"
       ]
     },
     "AdminUser": {
@@ -135,6 +208,10 @@
     "/recebimentos/{recebimentoId}": {
       "schema": "Recebimento",
       "description": "Coleção com todos os recebimentos de gases industriais"
+    },
+    "/companyConfigs/{companyId}": {
+      "schema": "CompanyConfig",
+      "description": "Overrides de catálogo de gases e regras de conversão por unidade de negócio"
     },
     "/admins/{userId}": {
       "schema": "AdminUser",

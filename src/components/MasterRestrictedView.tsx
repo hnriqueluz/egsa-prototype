@@ -1,6 +1,6 @@
 import React from 'react';
 import { useGasReceipts } from '../context/GasReceiptContext';
-import { Lock, ArrowLeft, User } from 'lucide-react';
+import { Lock, ArrowLeft, ShieldCheck } from 'lucide-react';
 import { ViewTab } from '../types';
 
 interface Props {
@@ -20,15 +20,16 @@ export const MasterRestrictedView: React.FC<Props> = ({ tabName, tabKey }) => {
 
         <div>
           <h2 className="text-lg font-bold text-[#17365D]">
-            {tabName} — Acesso Restrito
+            {tabName} — Acesso Master Restrito
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Faça login para acessar este módulo.
+          <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+            Esta área contém relatórios, configurações das unidades, onboarding administrativo e registros completos. Faça login com usuário e senha Master para continuar.
           </p>
         </div>
 
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
           <button
+            type="button"
             onClick={() => setActiveTab('formulario')}
             className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
@@ -37,11 +38,12 @@ export const MasterRestrictedView: React.FC<Props> = ({ tabName, tabKey }) => {
           </button>
 
           <button
+            type="button"
             onClick={() => openMasterLoginModal(tabKey)}
             className="w-full sm:w-auto px-5 py-2 text-xs font-bold text-white bg-[#17365D] hover:bg-[#0D213A] rounded-xl shadow transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <User className="w-4 h-4 text-sky-300" />
-            <span>Login</span>
+            <ShieldCheck className="w-4 h-4 text-sky-300" />
+            <span>Entrar como Master</span>
           </button>
         </div>
       </div>

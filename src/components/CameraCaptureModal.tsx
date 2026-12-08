@@ -7,6 +7,7 @@ interface CameraCaptureModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCapture: (photoDataUrl: string) => void;
+  companyName?: string;
   invoiceNumber?: string;
   gasName?: string;
   responsiblePerson?: string;
@@ -16,6 +17,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   isOpen,
   onClose,
   onCapture,
+  companyName,
   invoiceNumber,
   gasName,
   responsiblePerson
@@ -110,8 +112,9 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const rawDataUrl = canvas.toDataURL('image/jpeg', 0.9);
 
-      // Aplicar carimbo de data/hora e identificação EGSA
+      // Aplicar carimbo de data/hora e identificação da empresa
       const watermarked = await applyWatermark(rawDataUrl, {
+        companyName,
         invoiceNumber,
         gasName,
         responsiblePerson
@@ -135,6 +138,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     try {
       setIsProcessing(true);
       const watermarked = await applyWatermark(file, {
+        companyName,
         invoiceNumber,
         gasName,
         responsiblePerson
@@ -206,7 +210,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
           {hasCamera && (
             <div className="absolute inset-4 pointer-events-none border border-white/20 rounded-lg flex flex-col justify-between">
               <div className="p-2 text-[10px] font-mono text-white/70 bg-black/40 rounded self-start m-2">
-                EGSA · ENQUADRE O CILINDRO OU NF
+                {(companyName || 'EGSA').toUpperCase()} · ENQUADRE O CILINDRO OU NF
               </div>
               <div className="p-2 text-[10px] font-mono text-white/70 bg-black/40 rounded self-end m-2">
                 CARIMBO ATIVO

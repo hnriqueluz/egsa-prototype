@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { X, RefreshCw, ArrowRight, Loader2 } from 'lucide-react';
+import { X, RefreshCw, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 interface SaveSuccessAnimationModalProps {
   isOpen: boolean;
   saveState: 'idle' | 'saving' | 'success' | 'error';
   savedSummary: string | null;
+  canAccessAdmin?: boolean;
   onClose: () => void;
   onNewReceipt: () => void;
   onGoToDashboard: () => void;
@@ -13,9 +14,6 @@ interface SaveSuccessAnimationModalProps {
 const ANIMATION_END_SEC = 2.6;
 const RING_RADIUS = 77;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-// Path: (-35, 2) -> (-10, 27) -> (37, -23)
-// Segment 1: hypot(25, 25) = 35.3553390593
-// Segment 2: hypot(47, -50) = 68.6221538572
 const CHECK_LENGTH = Math.hypot(25, 25) + Math.hypot(47, -50);
 
 // Solver exato para curvas cubic-bezier padrão do CSS
@@ -46,6 +44,7 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
   isOpen,
   saveState,
   savedSummary,
+  canAccessAdmin = false,
   onClose,
   onNewReceipt,
   onGoToDashboard
@@ -64,13 +63,12 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
 
     setIsAnimFinished(false);
     let rafId = 0;
+    let finished = false;
     const startTime = performance.now();
 
-    const tick = (now: number) => {
-      const rawT = (now - startTime) / 1000;
-      const t = Math.min(rawT, ANIMATION_END_SEC);
+    const applyProgress = (rawElapsedSec: number) => {
+      const t = Math.max(0, Math.min(rawElapsedSec, ANIMATION_END_SEC));
 
-      // 1. 0.4–2.0s: Arco desenhado no sentido horário a partir das 12h (ease-in-out)
       if (arcRef.current) {
         if (t < 0.4) {
           arcRef.current.setAttribute('opacity', '0');
@@ -86,7 +84,6 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
         }
       }
 
-      // 2. 2.0–2.2s: Círculo preenchido (r=82px) com glow azul faz fade-in
       if (fillCircleRef.current) {
         if (t < 2.0) {
           fillCircleRef.current.setAttribute('opacity', '0');
@@ -98,7 +95,6 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
         }
       }
 
-      // 3. 2.2–2.5s: Check branco desenhado (ease-out)
       if (checkRef.current) {
         if (t < 2.2) {
           checkRef.current.setAttribute('opacity', '0');
@@ -114,57 +110,68 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
         }
       }
 
-      // 4. 2.15–2.6s: Pop (meia onda senoidal: 1 -> 1.12 -> 1) e então para no estado final
       if (badgeGroupRef.current) {
         let scale = 1;
         if (t >= 2.15 && t < 2.6) {
           const u = (t - 2.15) / 0.45;
           scale = 1 + 0.12 * Math.sin(Math.PI * u);
         }
-
         badgeGroupRef.current.setAttribute('transform', `translate(235, 130) scale(${scale.toFixed(5)})`);
         badgeGroupRef.current.setAttribute('opacity', '1');
       }
+    };
+
+    const finishAnimation = () => {
+      if (finished) return;
+      finished = true;
+      applyProgress(ANIMATION_END_SEC);
+      setIsAnimFinished(true);
+    };
+
+    const tick = (now: number) => {
+      const rawT = Math.max(0, (now - startTime) / 1000);
+      applyProgress(rawT);
 
       if (rawT < ANIMATION_END_SEC) {
         rafId = requestAnimationFrame(tick);
       } else {
-        setIsAnimFinished(true);
+        finishAnimation();
       }
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    // Garantia absoluta de término caso o navegador limite requestAnimationFrame
+    const safetyTimer = window.setTimeout(finishAnimation, (ANIMATION_END_SEC + 0.15) * 1000);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(safetyTimer);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const isCompleted = saveState === 'success' && isAnimFinished;
+  const isCompleted = isAnimFinished || saveState !== 'saving';
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
-      onClick={() => {
-        if (isCompleted) onClose();
-      }}
+      onClick={onClose}
     >
       <div
         className="w-full max-w-[470px] bg-[#13131C] rounded-2xl border border-white/10 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Botão Fechar discreto no topo após conclusão */}
-        {isCompleted && (
-          <div className="relative">
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute top-3 right-3 z-20 p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white transition-colors cursor-pointer"
-              title="Fechar"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-3 right-3 z-20 p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            title="Fechar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Palco 470x260 com fundo #13131C */}
         <div className="w-full aspect-[470/260] bg-[#13131C] flex items-center justify-center overflow-hidden">
@@ -191,7 +198,6 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
               </filter>
             </defs>
 
-            {/* Track sempre visível: raio 77px, stroke 11px, branco a 8% de opacidade */}
             <circle
               cx={235}
               cy={130}
@@ -201,9 +207,7 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
               strokeWidth={11}
             />
 
-            {/* Grupo do Badge (desenho + pop até 2.6s e mantém visível) */}
             <g ref={badgeGroupRef} transform="translate(235, 130)">
-              {/* Arco 0.4–2.0s: 11px round-capped clockwise a partir das 12h */}
               <circle
                 ref={arcRef}
                 cx={0}
@@ -219,7 +223,6 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
                 opacity={0}
               />
 
-              {/* Círculo preenchido 2.0–2.2s: raio 82px, mesmo gradiente, glow azul */}
               <circle
                 ref={fillCircleRef}
                 cx={0}
@@ -230,7 +233,6 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
                 opacity={0}
               />
 
-              {/* Check branco 2.2–2.5s: 12px stroke, round caps & joins */}
               <path
                 ref={checkRef}
                 d="M -35 2 L -10 27 L 37 -23"
@@ -247,16 +249,12 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
           </svg>
         </div>
 
-        {/* Rodapé informativo e ações abaixo do palco */}
+        {/* Rodapé informativo e ações */}
         <div className="px-5 pb-5 pt-2 border-t border-white/10 bg-[#13131C] text-center space-y-3">
           {!isCompleted ? (
             <div className="flex items-center justify-center gap-2 text-xs font-medium text-sky-300 py-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>
-                {saveState === 'saving'
-                  ? 'Gravando recebimento no sistema...'
-                  : 'Confirmando recebimento...'}
-              </span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span>Recebimento confirmado no banco de dados...</span>
             </div>
           ) : (
             <div className="space-y-3 animate-fade-in">
@@ -280,14 +278,16 @@ export const SaveSuccessAnimationModal: React.FC<SaveSuccessAnimationModalProps>
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Novo Recebimento</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={onGoToDashboard}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-white/10 hover:bg-white/15 text-white font-semibold text-xs rounded-xl border border-white/15 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>Ver no Dashboard</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                {canAccessAdmin && (
+                  <button
+                    type="button"
+                    onClick={onGoToDashboard}
+                    className="w-full sm:w-auto px-4 py-2.5 bg-white/10 hover:bg-white/15 text-white font-semibold text-xs rounded-xl border border-white/15 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Ver no Dashboard</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           )}

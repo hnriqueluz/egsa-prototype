@@ -38,7 +38,23 @@ service cloud.firestore {
       data.quantidadeConvertida is number && data.quantidadeConvertida >= 0 &&
       data.setor is string && data.setor.size() <= 100 &&
       data.responsavel is string && data.responsavel.size() <= 100 &&
-      data.numeroNotaFiscal is string && data.numeroNotaFiscal.size() <= 100;
+      data.numeroNotaFiscal is string && data.numeroNotaFiscal.size() <= 100 &&
+      (!('items' in data) || (data.items is list && data.items.size() <= 30));
+    }
+
+    function isValidCompanyConfig(data) {
+      return data.keys().hasAll([
+        'companyId', 'gasCatalog', 'suppliers', 'sectors', 'units',
+        'defaultUnit', 'defaultSector', 'conversionRules'
+      ]) &&
+      data.companyId in ['EGSA', 'MILLENIUM', 'DRINO', 'ARCPIRA'] &&
+      data.gasCatalog is list && data.gasCatalog.size() <= 200 &&
+      data.suppliers is list && data.suppliers.size() <= 50 &&
+      data.sectors is list && data.sectors.size() <= 50 &&
+      data.units is list && data.units.size() <= 30 &&
+      data.defaultUnit is string && data.defaultUnit.size() <= 40 &&
+      data.defaultSector is string && data.defaultSector.size() <= 100 &&
+      data.conversionRules is map;
     }
 
     // Coleção de recebimentos de gases
@@ -47,6 +63,13 @@ service cloud.firestore {
       allow create: if isValidId(recebimentoId) && isValidRecebimento(request.resource.data);
       allow update: if isValidId(recebimentoId);
       allow delete: if isValidId(recebimentoId);
+    }
+
+    // Configurações dinâmicas por unidade de negócio (Central de Controle)
+    match /companyConfigs/{companyId} {
+      allow read: if true;
+      allow create, update: if isValidId(companyId) && isValidCompanyConfig(request.resource.data);
+      allow delete: if isValidId(companyId);
     }
 
     // Ponto de teste de conectividade

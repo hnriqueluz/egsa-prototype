@@ -1,48 +1,51 @@
 import XLSX from 'xlsx-js-style';
-import { GasReceipt } from '../types';
-import { GAS_CATALOG, SECTORS } from '../data/constants';
+import { CompanyProfile, GasReceipt } from '../types';
+import { COMPANY_PROFILES, getCompanyProfile, getReceiptItems } from '../data/companies';
+
+function parseIsoDateForExcel(dateStr?: string): Date | null {
+  if (!dateStr) return null;
+  const match = dateStr.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return dt;
+}
 
 /**
- * Utilitário de Exportação de Alta Fidelidade Corporativa para Excel (.xlsx)
- * Utiliza SheetJS (xlsx-js-style) para garantir design profissional com:
- * - Cabeçalho institucional EGSA em Azul Marinho (#17365D)
- * - Quadro consolidado de indicadores executivos (KPIs)
- * - Tabela com zebragem elegante, bordas finas e alinhamentos tipográficos corretos
- * - Badges coloridos de conformidade (Verde para Conforme, Vermelho para Divergência, Amarelo para Pendente)
- * - Linha de totais gerais com bordas contábeis duplas
- * - Aba secundária com o catálogo mestre homologado e regras matemáticas de conversão
+ * Exportação Corporativa para Excel (.xlsx) com filtros automáticos,
+ * congelamento de cabeçalho, tipagem de datas/números e configuração de impressão.
  */
-export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
+export function exportReceiptsToExcel(receipts: GasReceipt[], company?: CompanyProfile): void {
   if (!receipts || receipts.length === 0) {
-    alert('Nenhum registro disponível para exportação.');
     return;
   }
 
+  const activeCompany = company || COMPANY_PROFILES.EGSA;
   const wb = XLSX.utils.book_new();
 
-  // ==============================================================================
-  // PALETA DE CORES INSTITUCIONAL EGSA (RGB HEX SEM # PARA SHEETJS)
-  // ==============================================================================
-  const C_NAVY = '17365D';       // Azul Marinho Primário
-  const C_NAVY_DARK = '0D213A';  // Azul Marinho Escuro
-  const C_NAVY_LIGHT = '234C7E'; // Azul Marinho Claro
+  const C_NAVY = '17365D';
+  const C_NAVY_DARK = '0D213A';
+  const C_NAVY_LIGHT = '234C7E';
   const C_WHITE = 'FFFFFF';
-  const C_GRAY_BG = 'F8FAFC';    // Fundo zebrado suave
-  const C_GRAY_BORDER = 'CBD5E1';// Borda suave
+  const C_GRAY_BG = 'F8FAFC';
+  const C_GRAY_BORDER = 'CBD5E1';
   const C_GRAY_TEXT = '475569';
   const C_DARK_TEXT = '0F172A';
-  
-  // Cores de Status
+
   const C_GREEN_BG = 'DCFCE7';
   const C_GREEN_TEXT = '166534';
   const C_RED_BG = 'FEE2E2';
   const C_RED_TEXT = '991B1B';
-  const C_AMBER_BG = 'FEF3C7';
-  const C_AMBER_TEXT = '92400E';
 
-  // ==============================================================================
-  // ESTILOS REUTILIZÁVEIS
-  // ==============================================================================
   const borderThin = {
     top: { style: 'thin', color: { rgb: C_GRAY_BORDER } },
     bottom: { style: 'thin', color: { rgb: C_GRAY_BORDER } },
@@ -58,18 +61,19 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
   };
 
   // ==============================================================================
-  // ABA 1: CONTROLE DE RECEBIMENTOS (TABELA ANALÍTICA PRINCIPAL)
+  // ABA 1: RECEBIMENTOS DE GASES
   // ==============================================================================
-  const ws: any = {};
-  const totalCols = 19; // A até S
+  const ws: Record<string, unknown> = {};
+  const totalCols = 20; // A até T
 
   const now = new Date();
   const dateStr = now.toLocaleDateString('pt-BR');
   const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  // 1. BANNER INSTITUCIONAL (LINHAS 1 E 2)
-  const titleText = 'EGSA DO BRASIL · SISTEMA DE CONTROLE E GESTÃO DE RECEBIMENTO DE GASES';
-  const subtitleText = `Relatório Executivo de Auditoria Operacional de Pátio · Emitido em: ${dateStr} às ${timeStr} · Total de Registros: ${receipts.length}`;
+  const titleText = `${activeCompany.displayName.toUpperCase()} · CONTROLE DE RECEBIMENTO DE GASES`;
+  const subtitleText = `Emitido em ${dateStr} às ${timeStr} · ${receipts.length} ${
+    receipts.length === 1 ? 'registro exportado' : 'registros exportados'
+  }`;
 
   ws['A1'] = {
     v: titleText,
@@ -91,29 +95,60 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     }
   };
 
-  // 2. QUADRO CONSOLIDADO DE INDICADORES (KPIS) NAS LINHAS 4 E 5
   const totalEntradas = receipts.length;
   const volOriginal = receipts.reduce((acc, r) => acc + (Number(r.quantity) || 0), 0);
   const volConvertido = receipts.reduce((acc, r) => acc + (Number(r.convertedQuantity) || 0), 0);
   const countConforme = receipts.filter(r => r.overallStatus === 'conforme').length;
-  const countDivergencia = receipts.filter(r => r.overallStatus === 'divergencia').length;
-  const countPendente = receipts.filter(r => r.overallStatus === 'pendente').length;
+  const countNaoConforme = receipts.filter(r => r.overallStatus !== 'conforme').length;
 
   const kpis = [
-    { label: 'TOTAL DE ENTRADAS', val: `${totalEntradas} registros`, colStart: 0, colEnd: 2, color: C_NAVY, bg: 'F1F5F9' },
-    { label: 'VOLUME ORIGINAL', val: `${volOriginal.toLocaleString('pt-BR')} unid`, colStart: 3, colEnd: 5, color: '0284C7', bg: 'E0F2FE' },
-    { label: 'VOLUME CONVERTIDO', val: `${volConvertido.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m³`, colStart: 6, colEnd: 8, color: '15803D', bg: 'DCFCE7' },
-    { label: 'CONFORMES (100%)', val: `${countConforme} (${totalEntradas > 0 ? Math.round((countConforme/totalEntradas)*100) : 0}%)`, colStart: 9, colEnd: 11, color: '15803D', bg: 'DCFCE7' },
-    { label: 'COM DIVERGÊNCIA', val: `${countDivergencia} registros`, colStart: 12, colEnd: 14, color: 'DC2626', bg: 'FEE2E2' },
-    { label: 'PENDÊNCIAS', val: `${countPendente} registros`, colStart: 15, colEnd: 18, color: 'D97706', bg: 'FEF3C7' }
+    {
+      label: 'TOTAL DE ENTRADAS',
+      val: `${totalEntradas} registros`,
+      colStart: 0,
+      colEnd: 2,
+      color: C_NAVY,
+      bg: 'F1F5F9'
+    },
+    {
+      label: 'VOLUME ORIGINAL',
+      val: `${volOriginal.toLocaleString('pt-BR')} unid`,
+      colStart: 3,
+      colEnd: 6,
+      color: '0284C7',
+      bg: 'E0F2FE'
+    },
+    {
+      label: 'VOLUME CONVERTIDO',
+      val: `${volConvertido.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m³`,
+      colStart: 7,
+      colEnd: 11,
+      color: '15803D',
+      bg: 'DCFCE7'
+    },
+    {
+      label: 'CONFORMES',
+      val: `${countConforme} (${
+        totalEntradas > 0 ? Math.round((countConforme / totalEntradas) * 100) : 0
+      }%)`,
+      colStart: 12,
+      colEnd: 15,
+      color: '15803D',
+      bg: 'DCFCE7'
+    },
+    {
+      label: 'NÃO CONFORMES',
+      val: `${countNaoConforme} registros`,
+      colStart: 16,
+      colEnd: 19,
+      color: 'DC2626',
+      bg: 'FEE2E2'
+    }
   ];
 
   kpis.forEach(k => {
     const colNameStart = XLSX.utils.encode_col(k.colStart);
-    const cellL = `${colNameStart}4`;
-    const cellV = `${colNameStart}5`;
-
-    ws[cellL] = {
+    ws[`${colNameStart}4`] = {
       v: k.label,
       t: 's',
       s: {
@@ -124,7 +159,7 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
       }
     };
 
-    ws[cellV] = {
+    ws[`${colNameStart}5`] = {
       v: k.val,
       t: 's',
       s: {
@@ -136,9 +171,9 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     };
   });
 
-  // 3. CABEÇALHO DA TABELA PRINCIPAL (LINHA 7)
   const headers = [
     'ITEM',
+    'EMPRESA',
     'DATA',
     'HORA',
     'NOTA FISCAL',
@@ -155,11 +190,11 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     'COND. EMBALAGENS',
     'DOCUMENTAÇÃO',
     'STATUS GERAL',
-    'OBSERVAÇÕES OPERACIONAIS',
+    'OBSERVAÇÕES',
     'EVIDÊNCIA FOTOGRÁFICA'
   ];
 
-  const headerRowIdx = 7; // 1-indexed
+  const headerRowIdx = 7;
 
   headers.forEach((h, colIdx) => {
     const cellRef = XLSX.utils.encode_cell({ c: colIdx, r: headerRowIdx - 1 });
@@ -180,7 +215,6 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     };
   });
 
-  // 4. LINHAS DE DADOS (A PARTIR DA LINHA 8)
   let currentRow = headerRowIdx + 1;
 
   receipts.forEach((r, idx) => {
@@ -194,75 +228,199 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
       alignment: { vertical: 'center' }
     };
 
-    let statusText = 'CONFORME';
-    let statusBg = C_GREEN_BG;
-    let statusColor = C_GREEN_TEXT;
+    const isConforme = r.overallStatus === 'conforme';
+    const statusText = isConforme ? 'CONFORME' : 'NÃO CONFORME';
+    const statusBg = isConforme ? C_GREEN_BG : C_RED_BG;
+    const statusColor = isConforme ? C_GREEN_TEXT : C_RED_TEXT;
 
-    if (r.overallStatus === 'divergencia') {
-      statusText = 'COM DIVERGÊNCIA';
-      statusBg = C_RED_BG;
-      statusColor = C_RED_TEXT;
-    } else if (r.overallStatus === 'pendente') {
-      statusText = 'PENDENTE';
-      statusBg = C_AMBER_BG;
-      statusColor = C_AMBER_TEXT;
-    }
+    const lineItems = getReceiptItems(r);
+    const gasDescExcel =
+      lineItems.length > 1
+        ? lineItems
+            .map(it => `${it.gasName} (${it.quantity} ${it.unit} ×${it.conversionFactor})`)
+            .join(' | ')
+        : r.gasName;
 
-    const rowData: { v: any; t: string; s: any }[] = [
+    const companyShort = getCompanyProfile(r.companyId).shortName;
+    const parsedDate = parseIsoDateForExcel(r.date || r.dateTime);
+
+    const rowData: Array<{ v: unknown; t: string; z?: string; s: Record<string, unknown> }> = [
       // 0: ITEM
-      { v: idx + 1, t: 'n', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 1: DATA
-      { v: r.date ? r.date.substring(0, 10).split('-').reverse().join('/') : (r.dateTime ? r.dateTime.substring(0, 10).split('-').reverse().join('/') : '-'), t: 's', s: { ...baseStyle, font: { name: 'Consolas', sz: 9 }, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 2: HORA
-      { v: r.time || '--:--', t: 's', s: { ...baseStyle, font: { name: 'Consolas', sz: 9 }, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 3: NOTA FISCAL
-      { v: r.invoiceNumber, t: 's', s: { ...baseStyle, font: { name: 'Segoe UI', sz: 9, bold: true }, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 4: CÓDIGO GÁS
-      { v: r.gasCode, t: 's', s: { ...baseStyle, font: { name: 'Consolas', sz: 8.5 }, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 5: DESCRIÇÃO DO GÁS
-      { v: r.gasName, t: 's', s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } } },
-      // 6: FORNECEDOR
-      { v: r.supplier, t: 's', s: { ...baseStyle, font: { name: 'Segoe UI', sz: 9, bold: true, color: { rgb: C_NAVY } }, alignment: { horizontal: 'left', vertical: 'center' } } },
-      // 7: QTD ORIGINAL
-      { v: Number(r.quantity) || 0, t: 'n', s: { ...baseStyle, font: { name: 'Segoe UI', sz: 9, bold: true }, alignment: { horizontal: 'right', vertical: 'center' }, numFmt: '#,##0.00' } },
-      // 8: UNIDADE
-      { v: r.unit, t: 's', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 9: FATOR
-      { v: Number(r.conversionFactor) || 1, t: 'n', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '0' } },
-      // 10: QTD CONVERTIDA
-      { v: Number(r.convertedQuantity) || 0, t: 'n', s: { ...baseStyle, fill: { fgColor: { rgb: 'ECFDF5' } }, font: { name: 'Segoe UI', sz: 9.5, bold: true, color: { rgb: '047857' } }, alignment: { horizontal: 'right', vertical: 'center' }, numFmt: '#,##0.00' } },
-      // 11: SETOR DESTINO
-      { v: r.sector, t: 's', s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } } },
-      // 12: RESPONSÁVEL
-      { v: r.responsiblePerson, t: 's', s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } } },
-      // 13: CONF. QUANTIDADE
-      { v: r.quantityCheck, t: 's', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 14: COND. EMBALAGENS
-      { v: r.packageCondition, t: 's', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 15: DOCUMENTAÇÃO
-      { v: r.docCheck, t: 's', s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } } },
-      // 16: STATUS GERAL (BADGE DESTACADO)
-      { 
-        v: statusText, 
-        t: 's', 
-        s: { 
-          fill: { fgColor: { rgb: statusBg } }, 
-          font: { name: 'Segoe UI', sz: 8.5, bold: true, color: { rgb: statusColor } }, 
-          border: borderThin,
-          alignment: { horizontal: 'center', vertical: 'center' } 
-        } 
+      {
+        v: idx + 1,
+        t: 'n',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '0' }
       },
-      // 17: OBSERVAÇÕES
-      { v: r.observations || '-', t: 's', s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } } },
-      // 18: EVIDÊNCIA FOTOGRÁFICA
-      { 
-        v: r.photoDataUrl ? 'Sim (Carimbo de Pátio)' : 'Não Anexada', 
-        t: 's', 
-        s: { 
-          ...baseStyle, 
-          font: { name: 'Segoe UI', sz: 8.5, italic: true, color: { rgb: r.photoDataUrl ? '0369A1' : '94A3B8' } },
-          alignment: { horizontal: 'center', vertical: 'center' } 
-        } 
+      // 1: EMPRESA
+      {
+        v: companyShort,
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: { name: 'Segoe UI', sz: 9, bold: true, color: { rgb: C_NAVY } },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
+      },
+      // 2: DATA (tipo data real do Excel quando válida)
+      parsedDate
+        ? {
+            v: parsedDate,
+            t: 'd',
+            z: 'dd/mm/yyyy',
+            s: {
+              ...baseStyle,
+              font: { name: 'Consolas', sz: 9, color: { rgb: C_DARK_TEXT } },
+              alignment: { horizontal: 'center', vertical: 'center' },
+              numFmt: 'dd/mm/yyyy'
+            }
+          }
+        : {
+            v: '-',
+            t: 's',
+            s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } }
+          },
+      // 3: HORA
+      {
+        v: r.time || '--:--',
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: { name: 'Consolas', sz: 9, color: { rgb: C_DARK_TEXT } },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
+      },
+      // 4: NOTA FISCAL
+      {
+        v: r.invoiceNumber || 'Sem NF',
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: { name: 'Segoe UI', sz: 9, bold: true, color: { rgb: C_DARK_TEXT } },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
+      },
+      // 5: CÓDIGO GÁS
+      {
+        v: r.gasCode || '-',
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: { name: 'Consolas', sz: 8.5, color: { rgb: C_DARK_TEXT } },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
+      },
+      // 6: DESCRIÇÃO DO GÁS
+      {
+        v: gasDescExcel,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } }
+      },
+      // 7: FORNECEDOR
+      {
+        v: r.supplier || '-',
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: { name: 'Segoe UI', sz: 9, bold: true, color: { rgb: C_NAVY } },
+          alignment: { horizontal: 'left', vertical: 'center' }
+        }
+      },
+      // 8: QTD ORIGINAL
+      {
+        v: Number(r.quantity) || 0,
+        t: 'n',
+        s: {
+          ...baseStyle,
+          font: { name: 'Segoe UI', sz: 9, bold: true, color: { rgb: C_DARK_TEXT } },
+          alignment: { horizontal: 'right', vertical: 'center' },
+          numFmt: '#,##0.00'
+        }
+      },
+      // 9: UNIDADE
+      {
+        v: r.unit,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } }
+      },
+      // 10: FATOR
+      {
+        v: Number(r.conversionFactor) || 1,
+        t: 'n',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' }, numFmt: '0.##' }
+      },
+      // 11: QTD CONVERTIDA
+      {
+        v: Number(r.convertedQuantity) || 0,
+        t: 'n',
+        s: {
+          ...baseStyle,
+          fill: { fgColor: { rgb: 'ECFDF5' } },
+          font: { name: 'Segoe UI', sz: 9.5, bold: true, color: { rgb: '047857' } },
+          alignment: { horizontal: 'right', vertical: 'center' },
+          numFmt: '#,##0.00'
+        }
+      },
+      // 12: SETOR DESTINO
+      {
+        v: r.sector,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } }
+      },
+      // 13: RESPONSÁVEL
+      {
+        v: r.responsiblePerson,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center' } }
+      },
+      // 14: CONF. QUANTIDADE
+      {
+        v: r.quantityCheck,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } }
+      },
+      // 15: COND. EMBALAGENS
+      {
+        v: r.packageCondition,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } }
+      },
+      // 16: DOCUMENTAÇÃO
+      {
+        v: r.docCheck,
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'center', vertical: 'center' } }
+      },
+      // 17: STATUS GERAL
+      {
+        v: statusText,
+        t: 's',
+        s: {
+          fill: { fgColor: { rgb: statusBg } },
+          font: { name: 'Segoe UI', sz: 8.5, bold: true, color: { rgb: statusColor } },
+          border: borderThin,
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
+      },
+      // 18: OBSERVAÇÕES
+      {
+        v: r.observations || '-',
+        t: 's',
+        s: { ...baseStyle, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } }
+      },
+      // 19: EVIDÊNCIA FOTOGRÁFICA
+      {
+        v: r.photoDataUrl ? 'Sim (Anexada)' : 'Não anexada',
+        t: 's',
+        s: {
+          ...baseStyle,
+          font: {
+            name: 'Segoe UI',
+            sz: 8.5,
+            italic: true,
+            color: { rgb: r.photoDataUrl ? '0369A1' : '94A3B8' }
+          },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        }
       }
     ];
 
@@ -274,11 +432,10 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     currentRow++;
   });
 
-  // 5. LINHA DE TOTAIS GERAIS CONSOLIDADOS
+  // Linha de Totais (A até H descrição, I soma original, L soma convertida)
   const totalRowIdx = currentRow;
 
-  // Células de A até G (Descrição do Total)
-  for (let c = 0; c < 7; c++) {
+  for (let c = 0; c < 8; c++) {
     const ref = XLSX.utils.encode_cell({ c, r: totalRowIdx - 1 });
     ws[ref] = {
       v: c === 0 ? 'TOTAIS GERAIS CONSOLIDADOS' : '',
@@ -292,8 +449,8 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     };
   }
 
-  // Coluna H: Soma da Quantidade Original
-  ws[XLSX.utils.encode_cell({ c: 7, r: totalRowIdx - 1 })] = {
+  // Coluna I (c=8): Soma Qtd Original
+  ws[XLSX.utils.encode_cell({ c: 8, r: totalRowIdx - 1 })] = {
     v: volOriginal,
     t: 'n',
     s: {
@@ -305,20 +462,17 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     }
   };
 
-  // Colunas I e J: vazias com estilo
-  [8, 9].forEach(c => {
+  // Colunas J e K (c=9,10)
+  [9, 10].forEach(c => {
     ws[XLSX.utils.encode_cell({ c, r: totalRowIdx - 1 })] = {
       v: '',
       t: 's',
-      s: {
-        fill: { fgColor: { rgb: 'E2E8F0' } },
-        border: borderTotal
-      }
+      s: { fill: { fgColor: { rgb: 'E2E8F0' } }, border: borderTotal }
     };
   });
 
-  // Coluna K: Soma da Quantidade Convertida (Destaque Principal)
-  ws[XLSX.utils.encode_cell({ c: 10, r: totalRowIdx - 1 })] = {
+  // Coluna L (c=11): Soma Qtd Convertida
+  ws[XLSX.utils.encode_cell({ c: 11, r: totalRowIdx - 1 })] = {
     v: volConvertido,
     t: 'n',
     s: {
@@ -330,10 +484,9 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     }
   };
 
-  // Colunas L até S: Totais de status e fechamento
-  for (let c = 11; c < totalCols; c++) {
+  for (let c = 12; c < totalCols; c++) {
     ws[XLSX.utils.encode_cell({ c, r: totalRowIdx - 1 })] = {
-      v: c === 16 ? `${countConforme} Conf. / ${countDivergencia} Div.` : '',
+      v: c === 17 ? `${countConforme} Conf. / ${countNaoConforme} Não Conf.` : '',
       t: 's',
       s: {
         fill: { fgColor: { rgb: 'E2E8F0' } },
@@ -344,75 +497,69 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     };
   }
 
-  // DEFINIR LIMITES DA PLANILHA (RANGE)
+  const lastDataRow = headerRowIdx + receipts.length;
   ws['!ref'] = `A1:${XLSX.utils.encode_cell({ c: totalCols - 1, r: totalRowIdx - 1 })}`;
+  ws['!autofilter'] = { ref: `A${headerRowIdx}:T${lastDataRow}` };
+  ws['!views'] = [{ state: 'frozen', xSplit: 0, ySplit: headerRowIdx, topLeftCell: 'A8', activeCell: 'A8' }];
+  ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
 
-  // MESCLAGENS (MERGES)
   ws['!merges'] = [
-    // Banner Principal
-    { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } }, // A1:S1
-    { s: { r: 1, c: 0 }, e: { r: 1, c: totalCols - 1 } }, // A2:S2
-    
-    // Cards de KPI
-    { s: { r: 3, c: 0 }, e: { r: 3, c: 2 } }, { s: { r: 4, c: 0 }, e: { r: 4, c: 2 } },
-    { s: { r: 3, c: 3 }, e: { r: 3, c: 5 } }, { s: { r: 4, c: 3 }, e: { r: 4, c: 5 } },
-    { s: { r: 3, c: 6 }, e: { r: 3, c: 8 } }, { s: { r: 4, c: 6 }, e: { r: 4, c: 8 } },
-    { s: { r: 3, c: 9 }, e: { r: 3, c: 11 } }, { s: { r: 4, c: 9 }, e: { r: 4, c: 11 } },
-    { s: { r: 3, c: 12 }, e: { r: 3, c: 14 } }, { s: { r: 4, c: 12 }, e: { r: 4, c: 14 } },
-    { s: { r: 3, c: 15 }, e: { r: 3, c: 18 } }, { s: { r: 4, c: 15 }, e: { r: 4, c: 18 } },
-
-    // Linha de Totais (A até G)
-    { s: { r: totalRowIdx - 1, c: 0 }, e: { r: totalRowIdx - 1, c: 6 } }
+    { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: totalCols - 1 } },
+    ...kpis.flatMap(k => [
+      { s: { r: 3, c: k.colStart }, e: { r: 3, c: k.colEnd } },
+      { s: { r: 4, c: k.colStart }, e: { r: 4, c: k.colEnd } }
+    ]),
+    { s: { r: totalRowIdx - 1, c: 0 }, e: { r: totalRowIdx - 1, c: 7 } }
   ];
 
-  // ALTURAS DAS LINHAS (!rows)
   const rowHeights = [
-    { hpt: 36 }, // Linha 1 (Título Banner)
-    { hpt: 20 }, // Linha 2 (Subtítulo)
-    { hpt: 8 },  // Linha 3 (Espaço)
-    { hpt: 16 }, // Linha 4 (KPI Labels)
-    { hpt: 24 }, // Linha 5 (KPI Valores)
-    { hpt: 10 }, // Linha 6 (Espaço)
-    { hpt: 28 }, // Linha 7 (Headers)
+    { hpt: 34 },
+    { hpt: 20 },
+    { hpt: 8 },
+    { hpt: 16 },
+    { hpt: 24 },
+    { hpt: 10 },
+    { hpt: 28 }
   ];
   for (let i = 0; i < receipts.length; i++) {
-    rowHeights.push({ hpt: 22 }); // Linhas de dados
+    rowHeights.push({ hpt: 24 });
   }
-  rowHeights.push({ hpt: 26 }); // Linha de total
+  rowHeights.push({ hpt: 26 });
   ws['!rows'] = rowHeights;
 
-  // LARGURAS DAS COLUNAS (!cols)
   ws['!cols'] = [
-    { wch: 7 },   // A: ITEM
-    { wch: 13 },  // B: DATA
-    { wch: 9 },   // C: HORA
-    { wch: 17 },  // D: NOTA FISCAL
-    { wch: 16 },  // E: CÓDIGO GÁS
-    { wch: 48 },  // F: DESCRIÇÃO DO GÁS
-    { wch: 18 },  // G: FORNECEDOR
-    { wch: 15 },  // H: QTD ORIGINAL
-    { wch: 13 },  // I: UNIDADE
-    { wch: 9 },   // J: FATOR
-    { wch: 18 },  // K: QTD CONVERTIDA
-    { wch: 18 },  // L: SETOR DESTINO
-    { wch: 22 },  // M: RESPONSÁVEL
-    { wch: 20 },  // N: CONF. QUANTIDADE
-    { wch: 20 },  // O: COND. EMBALAGENS
-    { wch: 18 },  // P: DOCUMENTAÇÃO
-    { wch: 18 },  // Q: STATUS GERAL
-    { wch: 38 },  // R: OBSERVAÇÕES
-    { wch: 24 }   // S: EVIDÊNCIA FOTOGRÁFICA
+    { wch: 7 },  // A: ITEM
+    { wch: 13 }, // B: EMPRESA
+    { wch: 13 }, // C: DATA
+    { wch: 9 },  // D: HORA
+    { wch: 17 }, // E: NOTA FISCAL
+    { wch: 16 }, // F: CÓDIGO GÁS
+    { wch: 46 }, // G: DESCRIÇÃO DO GÁS
+    { wch: 18 }, // H: FORNECEDOR
+    { wch: 15 }, // I: QTD ORIGINAL
+    { wch: 13 }, // J: UNIDADE
+    { wch: 9 },  // K: FATOR
+    { wch: 17 }, // L: QTD CONVERTIDA
+    { wch: 18 }, // M: SETOR DESTINO
+    { wch: 22 }, // N: RESPONSÁVEL
+    { wch: 19 }, // O: CONF. QUANTIDADE
+    { wch: 19 }, // P: COND. EMBALAGENS
+    { wch: 17 }, // Q: DOCUMENTAÇÃO
+    { wch: 17 }, // R: STATUS GERAL
+    { wch: 36 }, // S: OBSERVAÇÕES
+    { wch: 20 }  // T: EVIDÊNCIA FOTOGRÁFICA
   ];
 
-  XLSX.utils.book_append_sheet(wb, ws, 'Recebimentos de Gases');
+  XLSX.utils.book_append_sheet(wb, ws as XLSX.WorkSheet, 'Recebimentos de Gases');
 
   // ==============================================================================
-  // ABA 2: CATÁLOGO MESTRE E REGRAS DE CONVERSÃO EGSA
+  // ABA 2: CATÁLOGO E REGRAS DE CONVERSÃO
   // ==============================================================================
-  const wsCat: any = {};
-  
+  const wsCat: Record<string, unknown> = {};
+
   wsCat['A1'] = {
-    v: 'EGSA DO BRASIL · CATÁLOGO MESTRE DE GASES E REGRAS DE CONVERSÃO',
+    v: `${activeCompany.displayName.toUpperCase()} · CATÁLOGO DE GASES E FATORES DE CONVERSÃO`,
     t: 's',
     s: {
       fill: { fgColor: { rgb: C_NAVY } },
@@ -422,7 +569,9 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
   };
 
   wsCat['A2'] = {
-    v: 'Parâmetros corporativos oficiais de homologação e cálculo de conversão volumétrica de pátio',
+    v:
+      activeCompany.conversionRules.generalRuleNote ||
+      'Parâmetros de conversão aplicados automaticamente pelo sistema',
     t: 's',
     s: {
       fill: { fgColor: { rgb: C_NAVY_DARK } },
@@ -431,7 +580,14 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     }
   };
 
-  const catHeaders = ['CÓDIGO', 'ITEM / DESCRIÇÃO HOMOLOGADA', 'FORNECEDOR', 'UNIDADE PADRÃO', 'REGRA DE FATOR', 'OBSERVAÇÃO OPERACIONAL'];
+  const catHeaders = [
+    'CÓDIGO',
+    'DESCRIÇÃO DO GÁS',
+    'FORNECEDOR',
+    'UNIDADE PADRÃO',
+    'REGRA DE FATOR',
+    'OBSERVAÇÃO'
+  ];
   catHeaders.forEach((ch, cIdx) => {
     wsCat[XLSX.utils.encode_cell({ c: cIdx, r: 3 })] = {
       v: ch,
@@ -445,18 +601,29 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
     };
   });
 
-  GAS_CATALOG.forEach((item, rIdx) => {
+  const catRowHeights = [{ hpt: 32 }, { hpt: 20 }, { hpt: 8 }, { hpt: 24 }];
+
+  activeCompany.gasCatalog.forEach((item, rIdx) => {
     const rNum = 5 + rIdx;
-    const isSpecial = item.name.toUpperCase().includes('GAS EMPILHADEIRA');
-    const bg = isSpecial ? 'FEF3C7' : (rIdx % 2 === 0 ? C_WHITE : C_GRAY_BG);
+    const gasUpper = item.fullName.toUpperCase();
+    const matchedException = activeCompany.conversionRules.itemExceptions.find(ex =>
+      ex.matchKeywords.some(kw => gasUpper.includes(kw.toUpperCase()))
+    );
+    const isSpecial = Boolean(matchedException);
+    const bg = isSpecial ? 'FEF3C7' : rIdx % 2 === 0 ? C_WHITE : C_GRAY_BG;
 
-    const factorRule = isSpecial 
-      ? 'FATOR 1 (EXCEÇÃO PRIORITÁRIA)' 
-      : (item.defaultUnit === 'Cilindros' ? 'Fator 10' : (item.defaultUnit === 'Cesta' ? 'Fator 120' : 'Fator 1'));
+    const defaultFactor =
+      Object.entries(activeCompany.conversionRules.unitFactors).find(
+        ([uName]) => uName.toLowerCase() === item.defaultUnit.toLowerCase()
+      )?.[1] ?? 1;
 
-    const obs = isSpecial
-      ? 'Regra prioritária: Fator 1 para qualquer unidade selecionada (inclusive Cilindros).'
-      : 'Conversão multiplicativa padrão por unidade recebida.';
+    const factorRule = matchedException
+      ? `Fator ${matchedException.factor} (Regra específica)`
+      : `Fator ${defaultFactor}`;
+
+    const obs = matchedException
+      ? `${matchedException.application} (Fator ${matchedException.factor})`
+      : 'Conversão padrão pela unidade recebida.';
 
     const rowItems = [
       { v: item.code, t: 's', align: 'center', bold: true },
@@ -473,41 +640,44 @@ export function exportReceiptsToExcel(receipts: GasReceipt[]): void {
         t: ri.t,
         s: {
           fill: { fgColor: { rgb: bg } },
-          font: { name: 'Segoe UI', sz: 9, bold: ri.bold, color: { rgb: isSpecial ? '92400E' : C_DARK_TEXT } },
+          font: {
+            name: 'Segoe UI',
+            sz: 9,
+            bold: ri.bold,
+            color: { rgb: isSpecial ? '92400E' : C_DARK_TEXT }
+          },
           border: borderThin,
-          alignment: { horizontal: ri.align, vertical: 'center' }
+          alignment: { horizontal: ri.align, vertical: 'center', wrapText: true }
         }
       };
     });
+    catRowHeights.push({ hpt: 22 });
   });
 
-  wsCat['!ref'] = `A1:F${5 + GAS_CATALOG.length}`;
+  const lastCatRow = 4 + activeCompany.gasCatalog.length;
+  wsCat['!ref'] = `A1:F${lastCatRow}`;
+  wsCat['!autofilter'] = { ref: `A4:F${lastCatRow}` };
+  wsCat['!views'] = [{ state: 'frozen', xSplit: 0, ySplit: 4, topLeftCell: 'A5', activeCell: 'A5' }];
+  wsCat['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
   wsCat['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }
   ];
   wsCat['!cols'] = [
-    { wch: 16 }, // Código
-    { wch: 54 }, // Descrição
-    { wch: 18 }, // Fornecedor
-    { wch: 16 }, // Unidade Padrão
-    { wch: 28 }, // Regra de Fator
-    { wch: 60 }  // Observação
+    { wch: 16 },
+    { wch: 52 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 28 },
+    { wch: 54 }
   ];
-  wsCat['!rows'] = [
-    { hpt: 32 },
-    { hpt: 20 },
-    { hpt: 8 },
-    { hpt: 24 }
-  ];
+  wsCat['!rows'] = catRowHeights;
 
-  XLSX.utils.book_append_sheet(wb, wsCat, 'Catálogo Mestre & Regras');
+  XLSX.utils.book_append_sheet(wb, wsCat as XLSX.WorkSheet, 'Catálogo & Regras');
 
-  // ==============================================================================
-  // GRAVAÇÃO E DOWNLOAD DO ARQUIVO XLSX
-  // ==============================================================================
   const todayIso = new Date().toISOString().slice(0, 10);
-  const fileName = `EGSA_Controle_Recebimento_Gases_${todayIso}.xlsx`;
+  const safeShort = activeCompany.shortName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `${safeShort}_Controle_Recebimento_Gases_${todayIso}.xlsx`;
 
   XLSX.writeFile(wb, fileName);
 }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGasReceipts } from '../context/GasReceiptContext';
-import { SECTORS } from '../data/constants';
+import { getReceiptItems } from '../data/companies';
 import CardSwap, { Card } from './CardSwap';
 import { 
   Package, 
@@ -18,13 +18,13 @@ import {
   FileDown,
   Eye,
   Camera,
-  ArrowRight,
   Edit3,
   Trash2,
   Paperclip,
   ShieldCheck,
   Zap,
-  Truck
+  Truck,
+  Maximize2
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -39,6 +39,9 @@ import { exportReceiptsToExcel } from '../utils/exportExcel';
 import { exportReceiptsToPdf } from '../utils/exportPdf';
 import { exportIndividualReceiptPdf } from '../utils/exportIndividualPdf';
 import { fetchCurrentWeather, WeatherData } from '../utils/weather';
+import { CompanyMultiSelect } from './ui/CompanyMultiSelect';
+import { PeriodFilter } from '../types';
+import { PERIOD_OPTIONS, buildFilterOptions, resolveCompanyScopeProfile } from '../utils/filterReceipts';
 
 type CardId = 'total' | 'originalQty' | 'convertedQty' | 'conforme' | 'divergencia' | 'pendente';
 
@@ -55,9 +58,10 @@ const DEFAULT_CARD_ORDER: CardId[] = [
 interface HeaderInfoProps {
   userName: string;
   weather: WeatherData | null;
+  companyName: string;
 }
 
-const DashboardHeaderInfo = React.memo<HeaderInfoProps>(({ userName, weather }) => {
+const DashboardHeaderInfo = React.memo<HeaderInfoProps>(({ userName, weather, companyName }) => {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -75,12 +79,13 @@ const DashboardHeaderInfo = React.memo<HeaderInfoProps>(({ userName, weather }) 
   return (
     <div className="bg-gradient-to-r from-[#17365D] via-[#0D213A] to-[#17365D] text-white p-6 sm:p-8 rounded-2xl shadow-xl border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
       <div className="space-y-1.5">
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-none">
+        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-white/10 border border-white/20 text-sky-200 text-[11px] font-bold uppercase tracking-wider">
+          <Building2 className="w-3.5 h-3.5 text-sky-300" />
+          <span>{companyName}</span>
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-none">
           {greeting}, <span className="text-sky-300">{userName}</span>
         </h1>
-        <p className="text-lg sm:text-xl font-medium text-slate-200">
-          O que vamos analisar hoje?
-        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -153,9 +158,31 @@ const DashboardGerencialComponent: React.FC = () => {
     isMasterAuthenticated,
     currentMasterUser,
     setPhotoModalData,
-    setActiveTab,
-    showToast
+    goToAdminSection,
+    showToast,
+    companies,
+    selectedCompany
   } = useGasReceipts();
+
+  const activeScopeCompany = useMemo(
+    () => resolveCompanyScopeProfile(companies, filters.companyIds, selectedCompany),
+    [companies, filters.companyIds, selectedCompany]
+  );
+
+  const filterOptions = useMemo(
+    () => buildFilterOptions(companies, filters.companyIds, receipts),
+    [companies, filters.companyIds, receipts]
+  );
+
+  const companyShortNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    companies.forEach(c => {
+      map[c.id] = c.shortName;
+    });
+    return map;
+  }, [companies]);
+
+  const showMultiCompanyCol = filters.companyIds.length !== 1;
 
   // 1. Resumo Meteorológico
   const [weather, setWeather] = useState<WeatherData | null>(null);
@@ -191,30 +218,24 @@ const DashboardGerencialComponent: React.FC = () => {
     if (!filteredReceipts || filteredReceipts.length === 0) return '0_empty';
     let totalQty = 0;
     let totalConv = 0;
+    let totalLines = 0;
     const len = filteredReceipts.length;
     for (let i = 0; i < len; i++) {
       totalQty += Number(filteredReceipts[i].quantity) || 0;
       totalConv += Number(filteredReceipts[i].convertedQuantity) || 0;
+      totalLines += filteredReceipts[i].items?.length || 1;
     }
     const first = filteredReceipts[0];
     const last = filteredReceipts[len - 1];
-    return `${len}_${first.id}_${first.overallStatus || ''}_${last.id}_${last.overallStatus || ''}_${totalQty}_${totalConv}`;
+    return `${len}_${totalLines}_${first.id}_${first.overallStatus || ''}_${last.id}_${last.overallStatus || ''}_${totalQty}_${totalConv}`;
   }, [filteredReceipts]);
 
-  // 5. Cálculos de Métricas Memoizados (Recalcula APENAS quando há mudança real nos registros do Firebase)
+  // 5. Cálculos de Métricas Memoizados (compatível com recebimentos multi-gás)
   const metrics = useMemo(() => {
     const totalRecords = filteredReceipts.length;
-    
-    // Contagem preservando unidades originais com parse numérico robusto
     const originalUnitsSummary: Record<string, number> = {};
-    filteredReceipts.forEach(r => {
-      const unit = r.unit || 'Cilindros';
-      const qty = parseNum(r.quantity);
-      originalUnitsSummary[unit] = (originalUnitsSummary[unit] || 0) + qty;
-    });
+    let totalConvertedQty = 0;
 
-    const totalConvertedQty = filteredReceipts.reduce((acc, r) => acc + (parseNum(r.convertedQuantity) || parseNum(r.quantity) || 0), 0);
-    
     let countConforme = 0;
     let countDivergencia = 0;
     let countPendente = 0;
@@ -233,49 +254,60 @@ const DashboardGerencialComponent: React.FC = () => {
       else if (st === 'divergencia') countDivergencia++;
       else countPendente++;
 
-      const supp = (r.supplier || (r as any).fornecedor || 'Outros').trim();
+      const lineItems = getReceiptItems(r);
       const sector = (r.sector || (r as any).setor || 'Outros').trim();
-      const gasKey = (r.gasName || r.gasCode || 'Gás Diverso').trim();
-      const unit = r.unit || 'Cilindros';
-      const origQty = parseNum(r.quantity);
-      const vol = parseNum(r.convertedQuantity) || origQty;
+      const receiptVol = lineItems.reduce(
+        (acc, it) => acc + (parseNum(it.convertedQuantity) || parseNum(it.quantity) || 0),
+        0
+      );
+      totalConvertedQty += receiptVol;
 
-      // Supplier tracking
-      supplierVolumes[supp] = (supplierVolumes[supp] || 0) + vol;
-      if (!supplierUnitsMap[supp]) {
-        supplierUnitsMap[supp] = {};
-      }
-      supplierUnitsMap[supp][unit] = (supplierUnitsMap[supp][unit] || 0) + origQty;
-
-      if (!supplierStats[supp]) {
-        supplierStats[supp] = { count: 0, volume: 0, conforme: 0, divergencia: 0, pendente: 0 };
-      }
-      supplierStats[supp].count += 1;
-      supplierStats[supp].volume += vol;
-      if (st === 'conforme') supplierStats[supp].conforme += 1;
-      else if (st === 'divergencia') supplierStats[supp].divergencia += 1;
-      else supplierStats[supp].pendente += 1;
-
-      // Sector tracking
       sectorCounts[sector] = (sectorCounts[sector] || 0) + 1;
-      sectorVolumes[sector] = (sectorVolumes[sector] || 0) + vol;
+      sectorVolumes[sector] = (sectorVolumes[sector] || 0) + receiptVol;
 
-      // Gas tracking
-      if (!gasMap[gasKey]) {
-        gasMap[gasKey] = { count: 0, volume: 0, originalQty: 0, unit, supplier: supp };
-      }
-      gasMap[gasKey].count += 1;
-      gasMap[gasKey].volume += vol;
-      gasMap[gasKey].originalQty += origQty;
-
-      // Daily trend
       if (r.date) {
         if (!dailyMap[r.date]) {
           dailyMap[r.date] = { count: 0, volume: 0 };
         }
         dailyMap[r.date].count += 1;
-        dailyMap[r.date].volume += vol;
+        dailyMap[r.date].volume += receiptVol;
       }
+
+      const seenSuppliersInReceipt = new Set<string>();
+      lineItems.forEach(item => {
+        const unit = item.unit || 'Cilindros';
+        const origQty = parseNum(item.quantity);
+        const vol = parseNum(item.convertedQuantity) || origQty;
+        const supp = (item.supplier || r.supplier || (r as any).fornecedor || 'Outros').trim();
+        const gasKey = (item.gasName || item.gasCode || 'Gás Diverso').trim();
+
+        originalUnitsSummary[unit] = (originalUnitsSummary[unit] || 0) + origQty;
+
+        supplierVolumes[supp] = (supplierVolumes[supp] || 0) + vol;
+        if (!supplierUnitsMap[supp]) {
+          supplierUnitsMap[supp] = {};
+        }
+        supplierUnitsMap[supp][unit] = (supplierUnitsMap[supp][unit] || 0) + origQty;
+
+        if (!supplierStats[supp]) {
+          supplierStats[supp] = { count: 0, volume: 0, conforme: 0, divergencia: 0, pendente: 0 };
+        }
+        supplierStats[supp].volume += vol;
+        if (!seenSuppliersInReceipt.has(supp)) {
+          seenSuppliersInReceipt.add(supp);
+          supplierStats[supp].count += 1;
+          if (st === 'conforme') supplierStats[supp].conforme += 1;
+          else if (st === 'divergencia') supplierStats[supp].divergencia += 1;
+          else supplierStats[supp].pendente += 1;
+        }
+
+        if (!gasMap[gasKey]) {
+          gasMap[gasKey] = { count: 0, volume: 0, originalQty: 0, unit, supplier: supp };
+        }
+        gasMap[gasKey].count += 1;
+        gasMap[gasKey].volume += vol;
+        gasMap[gasKey].originalQty += origQty;
+      });
     });
 
     const complianceRate = totalRecords > 0 
@@ -356,8 +388,7 @@ const DashboardGerencialComponent: React.FC = () => {
     // 5. Conformidade
     const complianceChartData = [
       { name: 'Conformes', count: countConforme, volume: Math.round(filteredReceipts.filter(r => getNormalizedStatus(r) === 'conforme').reduce((acc, r) => acc + (parseNum(r.convertedQuantity) || parseNum(r.quantity) || 0), 0) * 10) / 10, pct: totalRecords > 0 ? Math.round((countConforme / totalRecords) * 100) : 100, fill: '#10b981' },
-      { name: 'Divergências', count: countDivergencia, volume: Math.round(filteredReceipts.filter(r => getNormalizedStatus(r) === 'divergencia').reduce((acc, r) => acc + (parseNum(r.convertedQuantity) || parseNum(r.quantity) || 0), 0) * 10) / 10, pct: totalRecords > 0 ? Math.round((countDivergencia / totalRecords) * 100) : 0, fill: '#f43f5e' },
-      { name: 'Pendentes', count: countPendente, volume: Math.round(filteredReceipts.filter(r => getNormalizedStatus(r) === 'pendente').reduce((acc, r) => acc + (parseNum(r.convertedQuantity) || parseNum(r.quantity) || 0), 0) * 10) / 10, pct: totalRecords > 0 ? Math.round((countPendente / totalRecords) * 100) : 0, fill: '#f59e0b' }
+      { name: 'Não conformes', count: countDivergencia + countPendente, volume: Math.round(filteredReceipts.filter(r => getNormalizedStatus(r) !== 'conforme').reduce((acc, r) => acc + (parseNum(r.convertedQuantity) || parseNum(r.quantity) || 0), 0) * 10) / 10, pct: totalRecords > 0 ? Math.round(((countDivergencia + countPendente) / totalRecords) * 100) : 0, fill: '#f43f5e' }
     ];
 
     // 6. Direcionadores de Tomada de Decisão (Decision-Oriented Insights)
@@ -388,7 +419,7 @@ const DashboardGerencialComponent: React.FC = () => {
       tendencia: {
         title: 'Planejamento de Fluxo e Escala de Pátio',
         metric: `Pico em ${peakDay.date} (${peakDay.volume.toLocaleString('pt-BR')} m³ · ${peakDay.count} NFs)`,
-        action: `Concentração crítica de descarregamento. Recomendação: Escalar 2 conferentes em dias de pico para evitar tempo de espera de caminhões no pátio EGSA.`,
+        action: `Concentração crítica de descarregamento. Recomendação: Escalar 2 conferentes em dias de pico para evitar tempo de espera de caminhões no pátio ${activeScopeCompany.shortName}.`,
         badge: `${dailyTrendData.length} Dias Registrados`
       },
       conformidade: {
@@ -419,13 +450,17 @@ const DashboardGerencialComponent: React.FC = () => {
       decisionInsights
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiptsDataHash]);
+  }, [receiptsDataHash, activeScopeCompany.shortName]);
+
+  const isDefaultSingleCompany =
+    filters.companyIds.length === 1 && filters.companyIds[0] === selectedCompany.id;
 
   // Checar filtros ativos
   const hasActiveFilters = Boolean(
     filters.search || 
-    filters.startDate || 
-    filters.endDate || 
+    filters.gasType || 
+    filters.period || 
+    !isDefaultSingleCompany || 
     filters.supplier || 
     filters.sector || 
     filters.overallStatus
@@ -548,7 +583,7 @@ const DashboardGerencialComponent: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className={`text-[11px] font-extrabold uppercase tracking-wider ${isCardSwap ? 'text-rose-300 bg-rose-500/20 px-2.5 py-0.5 rounded-full border border-rose-400/30' : 'text-rose-600'}`}>
-                  Divergências Identificadas
+                  Não Conformes / Divergências
                 </span>
                 <AlertTriangle className={`w-5 h-5 ${isCardSwap ? 'text-rose-400' : 'text-rose-600'}`} />
               </div>
@@ -633,19 +668,18 @@ const DashboardGerencialComponent: React.FC = () => {
   ], [metrics]);
 
   return (
-    <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in">
+    <div className="w-full space-y-6 animate-fade-in">
       
       {/* Bloco do Topo Escuro em Gradiente com Alto Contraste (Memoizado, Relógio Isolado) */}
-      <DashboardHeaderInfo userName={userNameDisplay} weather={weather} />
+      <DashboardHeaderInfo userName={userNameDisplay} weather={weather} companyName={activeScopeCompany.displayName} />
 
       {/* Seção Principal de Métricas Operacionais com Destaque para Volume e Conformidade */}
       <div className="space-y-4 py-2">
         
-        {/* Cabeçalho Limpo dos Indicadores com Alternador de Visualização */}
         <div className="flex flex-row items-center justify-between gap-4 border-b border-slate-200/80 pb-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#17365D]/10 border border-[#17365D]/20 text-[#17365D] text-xs font-extrabold uppercase tracking-widest">
-            <Zap className="w-3.5 h-3.5 text-[#17365D]" />
-            <span>INDICADORES PRINCIPAIS</span>
+          <div className="inline-flex items-center gap-2 text-[#17365D] text-xs font-extrabold uppercase tracking-wider">
+            <Zap className="w-4 h-4 text-[#17365D]" />
+            <span>Indicadores</span>
           </div>
 
           {/* Botões de Alternância de Visualização */}
@@ -704,11 +738,11 @@ const DashboardGerencialComponent: React.FC = () => {
                 className="bg-gradient-to-br from-[#17365D] via-[#0D213A] to-[#0B192C] text-white p-6 rounded-2xl border border-sky-400/30 shadow-xl cursor-pointer hover:border-sky-300 hover:shadow-sky-900/40 transition-all flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-extrabold uppercase tracking-widest text-sky-300 bg-sky-500/20 px-3 py-1 rounded-full border border-sky-400/30 flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5 text-sky-300" />
-                    Volume Total Recebido
+                  <span className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-sky-300" />
+                    Volume Recebido
                   </span>
-                  <span className="text-xs text-sky-200 font-mono">Padronizado m³ / kg</span>
+                  <span className="text-xs text-sky-200 font-mono">m³ / kg</span>
                 </div>
 
                 <div className="my-2">
@@ -719,9 +753,9 @@ const DashboardGerencialComponent: React.FC = () => {
                     <span className="text-lg font-bold text-sky-300 font-mono">m³</span>
                   </div>
                   <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-300">Medições originais preservadas:</span>
+                    <span className="text-slate-300">Originais:</span>
                     <span className="font-bold text-sky-200 font-mono truncate max-w-[280px]" title={Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ')}>
-                      {Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ') || '0 Unidades'}
+                      {Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ') || '0'}
                     </span>
                   </div>
                 </div>
@@ -774,7 +808,6 @@ const DashboardGerencialComponent: React.FC = () => {
 
             </div>
 
-            {/* Nível 2: Indicadores Secundários Operacionais */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               
               <div 
@@ -782,11 +815,10 @@ const DashboardGerencialComponent: React.FC = () => {
                 className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-sky-300 hover:shadow-sm transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between text-slate-500 mb-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Entradas</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Entradas</span>
                   <Package className="w-4 h-4 text-[#17365D]" />
                 </div>
                 <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">{metrics.totalRecords}</span>
-                <span className="text-[11px] text-slate-500 block mt-0.5">NFs registradas</span>
               </div>
 
               <div 
@@ -794,13 +826,12 @@ const DashboardGerencialComponent: React.FC = () => {
                 className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-sky-300 hover:shadow-sm transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between text-slate-500 mb-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Medição Fábrica</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Unidades</span>
                   <Layers className="w-4 h-4 text-sky-600" />
                 </div>
                 <span className="text-base font-bold text-slate-800 line-clamp-1" title={Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ')}>
-                  {Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ') || '0 Unidades'}
+                  {Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ') || '0'}
                 </span>
-                <span className="text-[11px] text-slate-500 block mt-0.5">preservação de unidades</span>
               </div>
 
               <div 
@@ -808,11 +839,10 @@ const DashboardGerencialComponent: React.FC = () => {
                 className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-rose-300 hover:shadow-sm transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between text-rose-600 mb-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Divergências</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Não Conformes</span>
                   <AlertTriangle className="w-4 h-4 text-rose-600" />
                 </div>
                 <span className="text-2xl font-bold font-mono text-rose-600 tabular-nums">{metrics.countDivergencia}</span>
-                <span className="text-[11px] text-rose-700 block mt-0.5 font-medium">avarias ou NF</span>
               </div>
 
               <div 
@@ -824,7 +854,6 @@ const DashboardGerencialComponent: React.FC = () => {
                   <Clock className="w-4 h-4 text-amber-600" />
                 </div>
                 <span className="text-2xl font-bold font-mono text-amber-600 tabular-nums">{metrics.countPendente}</span>
-                <span className="text-[11px] text-amber-700 block mt-0.5 font-medium">aguardando laudo</span>
               </div>
 
             </div>
@@ -880,7 +909,7 @@ const DashboardGerencialComponent: React.FC = () => {
                     {selectedMetricModal === 'originalQty' && Object.entries(metrics.originalUnitsSummary).map(([u, v]) => `${v} ${u}`).join(' · ')}
                     {selectedMetricModal === 'convertedQty' && `${metrics.totalConvertedQty.toLocaleString('pt-BR')} m³ Convertidos`}
                     {selectedMetricModal === 'conforme' && `${metrics.countConforme} Recebimentos Conformes (${metrics.complianceRate}%)`}
-                    {selectedMetricModal === 'divergencia' && `${metrics.countDivergencia} Divergências Mapeadas`}
+                    {selectedMetricModal === 'divergencia' && `${metrics.countDivergencia} Recebimentos Não Conformes`}
                     {selectedMetricModal === 'pendente' && `${metrics.countPendente} Lotes Aguardando Validação`}
                   </span>
                 </div>
@@ -888,8 +917,16 @@ const DashboardGerencialComponent: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
-                      exportReceiptsToExcel(filteredReceipts);
-                      showToast('Planilha detalhada exportada!', 'success');
+                      if (filteredReceipts.length === 0) {
+                        showToast('Não há registros para exportar com os filtros atuais.', 'info');
+                        return;
+                      }
+                      try {
+                        exportReceiptsToExcel(filteredReceipts, activeScopeCompany);
+                        showToast('Planilha detalhada exportada!', 'success');
+                      } catch {
+                        showToast('Erro ao exportar planilha Excel.', 'error');
+                      }
                     }}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
@@ -935,22 +972,27 @@ const DashboardGerencialComponent: React.FC = () => {
                           return true;
                         })
                         .slice(0, 10)
-                        .map((r) => (
-                          <tr key={r.id} className="hover:bg-white/5 transition-colors">
-                            <td className="py-2 px-3 font-mono text-slate-400">{r.date}</td>
-                            <td className="py-2 px-3 font-bold text-white">{r.invoiceNumber}</td>
-                            <td className="py-2 px-3 text-sky-200">{r.gasName}</td>
-                            <td className="py-2 px-3 font-medium text-slate-300">{r.supplier}</td>
-                            <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400">{r.quantity} {r.unit}</td>
-                            <td className="py-2 px-3 text-center">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                r.overallStatus === 'conforme' ? 'bg-emerald-500/20 text-emerald-300' : r.overallStatus === 'divergencia' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'
-                              }`}>
-                                {r.overallStatus}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
+                        .map((r) => {
+                          const lineItems = getReceiptItems(r);
+                          return (
+                            <tr key={r.id} className="hover:bg-white/5 transition-colors">
+                              <td className="py-2 px-3 font-mono text-slate-400">{r.date}</td>
+                              <td className="py-2 px-3 font-bold text-white">{r.invoiceNumber}</td>
+                              <td className="py-2 px-3 text-sky-200" title={lineItems.map(i => `${i.gasName} (${i.quantity} ${i.unit})`).join(' · ')}>
+                                {lineItems.length > 1 ? `${lineItems.length} gases · ${lineItems.map(i => i.gasCode).join(', ')}` : r.gasName}
+                              </td>
+                              <td className="py-2 px-3 font-medium text-slate-300">{r.supplier}</td>
+                              <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400">{r.convertedQuantity}</td>
+                              <td className="py-2 px-3 text-center">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  r.overallStatus === 'conforme' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                                }`}>
+                                  {r.overallStatus === 'conforme' ? 'Conforme' : 'Não conforme'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
@@ -972,155 +1014,421 @@ const DashboardGerencialComponent: React.FC = () => {
         </div>
       )}
 
-      {/* Barra de Filtros Dinâmicos */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        
+      {/* Barra de Filtros */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-[#17365D]" />
             <h3 className="text-xs font-semibold text-[#17365D] uppercase tracking-wider">
-              Filtros em Tempo Real
+              Filtros
             </h3>
-            <span className="text-xs text-slate-400">({filteredReceipts.length} de {receipts.length} registros)</span>
+            <span className="text-xs font-mono text-slate-400 tabular-nums">
+              {filteredReceipts.length} / {receipts.length}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             {hasActiveFilters && (
               <button
                 onClick={resetFilters}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Limpar Filtros</span>
+                <span>Limpar</span>
               </button>
             )}
 
             <button
               onClick={() => {
+                if (filteredReceipts.length === 0) {
+                  showToast('Não há registros para exportar com os filtros atuais.', 'info');
+                  return;
+                }
                 try {
-                  exportReceiptsToExcel(filteredReceipts);
+                  exportReceiptsToExcel(filteredReceipts, activeScopeCompany);
                   showToast('Planilha Excel (.xlsx) gerada com sucesso!', 'success');
                 } catch {
                   showToast('Erro ao exportar planilha Excel.', 'error');
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107C41] hover:bg-[#0B5A2F] rounded-lg shadow-sm transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107C41] hover:bg-[#0B5A2F] rounded-lg transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Exportar Excel</span>
+              <span>Excel</span>
             </button>
 
             <button
               onClick={() => {
                 try {
-                  exportReceiptsToPdf(filteredReceipts);
+                  exportReceiptsToPdf(filteredReceipts, activeScopeCompany);
                   showToast('Relatório em PDF gerado com sucesso!', 'info');
                 } catch {
                   showToast('Erro ao gerar relatório PDF.', 'error');
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#17365D] hover:bg-[#0D213A] rounded-lg shadow-sm transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#17365D] hover:bg-[#0D213A] rounded-lg transition-colors cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Gerar PDF</span>
+              <span>PDF</span>
             </button>
           </div>
         </div>
 
-        {/* Inputs de Filtro */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          
-          <div className="sm:col-span-2 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-center">
+          <div className="sm:col-span-2 relative w-full min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Buscar por NF, Gás, Responsável, Obs..."
+              placeholder="Buscar NF, gás, responsável..."
               value={filters.search}
               onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
-              className="w-full pl-9 pr-3.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none transition-all"
+              className="w-full min-w-0 h-9 pl-9 pr-3.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none transition-all box-border"
             />
           </div>
 
-          <div>
+          <CompanyMultiSelect
+            companies={companies}
+            selectedIds={filters.companyIds}
+            activeCompanyId={selectedCompany.id}
+            onChange={(nextIds) => setFilters(prev => ({ ...prev, companyIds: nextIds }))}
+          />
+
+          <div className="w-full min-w-0">
             <select
-              value={filters.supplier}
-              onChange={(e) => setFilters(prev => ({ ...prev, supplier: e.target.value }))}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800"
+              aria-label="Período"
+              value={filters.period}
+              onChange={(e) => setFilters(prev => ({ ...prev, period: e.target.value as PeriodFilter }))}
+              className="w-full min-w-0 h-9 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800 box-border"
             >
-              <option value="">Fornecedor: Todos</option>
-              <option value="White Martins">White Martins</option>
-              <option value="Messer">Messer</option>
-              <option value="Copa Energia">Copa Energia</option>
+              {PERIOD_OPTIONS.map(opt => (
+                <option key={opt.value || 'all'} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
-          <div>
+          <div className="w-full min-w-0">
             <select
+              aria-label="Tipo de Gás"
+              value={filters.gasType}
+              onChange={(e) => setFilters(prev => ({ ...prev, gasType: e.target.value }))}
+              className="w-full min-w-0 h-9 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800 box-border"
+            >
+              <option value="">Gás: Todos</option>
+              {filterOptions.gases.map(g => (
+                <option key={g.code} value={g.code}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full min-w-0">
+            <select
+              aria-label="Fornecedor"
+              value={filters.supplier}
+              onChange={(e) => setFilters(prev => ({ ...prev, supplier: e.target.value }))}
+              className="w-full min-w-0 h-9 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800 box-border"
+            >
+              <option value="">Fornecedor: Todos</option>
+              {filterOptions.suppliers.map(supp => (
+                <option key={supp} value={supp}>{supp}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full min-w-0">
+            <select
+              aria-label="Setor"
               value={filters.sector}
               onChange={(e) => setFilters(prev => ({ ...prev, sector: e.target.value }))}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800"
+              className="w-full min-w-0 h-9 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800 box-border"
             >
               <option value="">Setor: Todos</option>
-              {SECTORS.map(s => (
+              {filterOptions.sectors.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
           </div>
 
-          <div>
+          <div className="w-full min-w-0">
             <select
+              aria-label="Status"
               value={filters.overallStatus}
               onChange={(e) => setFilters(prev => ({ ...prev, overallStatus: e.target.value }))}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800"
+              className="w-full min-w-0 h-9 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800 box-border"
             >
               <option value="">Status: Todos</option>
               <option value="conforme">Conforme</option>
-              <option value="divergencia">Com Divergência</option>
-              <option value="pendente">Pendente</option>
+              <option value="divergencia">Não conforme</option>
             </select>
           </div>
-
-          <div>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => setFilters(prev => ({ ...prev, startDate: e.target.value }))}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-[#17365D] outline-none font-medium text-slate-800"
-              title="Data Início"
-            />
-          </div>
-
         </div>
-
       </div>
 
+      {/* Insights Minimalistas: Conformidade & Temas (estilo Feedback 6) */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
+          {/* Esquerda: Sentimento / Conformidade Geral */}
+          <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Conformidade
+                </span>
+                <span
+                  className={`text-xs font-semibold ${
+                    metrics.complianceRate >= 90 ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {metrics.decisionInsights.conformidade.badge}
+                </span>
+              </div>
 
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-3xl font-extrabold font-mono text-[#17365D] tabular-nums tracking-tight">
+                  {metrics.complianceRate}%
+                </span>
+                <span className="text-xs text-slate-500">
+                  em {metrics.totalRecords} recebimentos
+                </span>
+              </div>
 
-      {/* Gráfico de Linhas de Tendência com Recharts (Substitui Visualizações Complexas) */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-sm space-y-4">
-        
-        {/* Cabeçalho Limpo e Focado */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div>
+              {/* Barra Segmentada de Distribuição */}
+              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex gap-0.5">
+                {metrics.totalRecords > 0 ? (
+                  <>
+                    {metrics.countConforme > 0 && (
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-500"
+                        style={{ width: `${(metrics.countConforme / metrics.totalRecords) * 100}%` }}
+                      />
+                    )}
+                    {metrics.countDivergencia > 0 && (
+                      <div
+                        className="h-full bg-rose-500 transition-all duration-500"
+                        style={{ width: `${(metrics.countDivergencia / metrics.totalRecords) * 100}%` }}
+                      />
+                    )}
+                    {metrics.countPendente > 0 && (
+                      <div
+                        className="h-full bg-amber-400 transition-all duration-500"
+                        style={{ width: `${(metrics.countPendente / metrics.totalRecords) * 100}%` }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <div className="h-full w-full bg-slate-200" />
+                )}
+              </div>
+            </div>
+
+            {/* Quebra Numérica Minimalista */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  Conformes
+                </span>
+                <span className="font-mono text-slate-900 font-semibold tabular-nums">
+                  {metrics.countConforme}{' '}
+                  <span className="text-slate-400 font-normal">
+                    ({metrics.totalRecords > 0 ? Math.round((metrics.countConforme / metrics.totalRecords) * 100) : 0}%)
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  Não conformes
+                </span>
+                <span className="font-mono text-slate-900 font-semibold tabular-nums">
+                  {metrics.countDivergencia}{' '}
+                  <span className="text-slate-400 font-normal">
+                    ({metrics.totalRecords > 0 ? Math.round((metrics.countDivergencia / metrics.totalRecords) * 100) : 0}%)
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  Pendentes
+                </span>
+                <span className="font-mono text-slate-900 font-semibold tabular-nums">
+                  {metrics.countPendente}{' '}
+                  <span className="text-slate-400 font-normal">
+                    ({metrics.totalRecords > 0 ? Math.round((metrics.countPendente / metrics.totalRecords) * 100) : 0}%)
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Direita: Temas Operacionais */}
+          <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Temas Operacionais
+              </span>
+              <span className="text-xs text-slate-400 font-mono tabular-nums">
+                {metrics.sectorChartData.length} setores · {metrics.gasChartData.length} gases
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+              <div className="pb-3 border-b border-slate-100 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+                    <Building2 className="w-3.5 h-3.5 text-[#17365D]" />
+                    Setor líder
+                  </span>
+                  <span className="font-mono tabular-nums text-emerald-700 font-semibold">
+                    {metrics.sectorChartData[0]?.share || 0}%
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-slate-900 truncate">
+                  {metrics.sectorChartData[0]?.sector || 'Sem registros'}
+                </p>
+                <p className="text-xs font-mono text-slate-500 tabular-nums">
+                  {metrics.sectorChartData[0]
+                    ? `${metrics.sectorChartData[0].volume.toLocaleString('pt-BR')} m³ · ${metrics.sectorChartData[0].count} NFs`
+                    : '—'}
+                </p>
+              </div>
+
+              <div className="pb-3 border-b border-slate-100 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+                    <Flame className="w-3.5 h-3.5 text-sky-600" />
+                    Gás em destaque
+                  </span>
+                  <span className="font-mono tabular-nums text-sky-700 font-semibold">
+                    {metrics.gasChartData[0]?.share || 0}%
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-slate-900 truncate" title={metrics.gasChartData[0]?.fullName}>
+                  {metrics.gasChartData[0]?.name || 'Sem registros'}
+                </p>
+                <p className="text-xs font-mono text-slate-500 tabular-nums">
+                  {metrics.gasChartData[0]
+                    ? `${metrics.gasChartData[0].volume.toLocaleString('pt-BR')} m³ · ${metrics.gasChartData[0].count} itens`
+                    : '—'}
+                </p>
+              </div>
+
+              <div className="pb-3 sm:pb-0 sm:border-b-0 border-b border-slate-100 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+                    <Truck className="w-3.5 h-3.5 text-[#17365D]" />
+                    Fornecedor principal
+                  </span>
+                  <span className="font-mono tabular-nums text-emerald-700 font-semibold">
+                    {metrics.supplierChartData[0]?.complianceRate ?? 100}% conforme
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-slate-900 truncate">
+                  {metrics.supplierChartData[0]?.supplier || 'Sem registros'}
+                </p>
+                <p className="text-xs font-mono text-slate-500 tabular-nums">
+                  {metrics.supplierChartData[0]
+                    ? `${metrics.supplierChartData[0].volume.toLocaleString('pt-BR')} m³ · ${metrics.supplierChartData[0].count} entregas`
+                    : '—'}
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+                    <TrendingUp className="w-3.5 h-3.5 text-sky-600" />
+                    Cadência & Pico
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-600 font-semibold">
+                    {metrics.dailyTrendData.length} dias
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-slate-900 font-mono tabular-nums">
+                  {metrics.dailyTrendData.length > 0
+                    ? `${(metrics.totalConvertedQty / metrics.dailyTrendData.length).toFixed(1)} m³/dia`
+                    : '—'}
+                </p>
+                <p className="text-xs text-slate-500 truncate">
+                  {metrics.decisionInsights.tendencia.metric}
+                </p>
+              </div>
+            </div>
+
+            {/* Distribuição Minimalista por Fornecedor */}
+            {Object.keys(metrics.supplierUnitsMap).length > 0 && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                  Fornecedores · {activeScopeCompany.shortName}
+                </span>
+                <div className="space-y-2">
+                  {Object.entries(metrics.supplierUnitsMap).map(([supp, unitsObj], idx) => {
+                    const suppVol = metrics.supplierVolumes[supp] || 0;
+                    const pct = metrics.totalConvertedQty > 0 ? Math.round((suppVol / metrics.totalConvertedQty) * 100) : 0;
+                    const suppLower = supp.toLowerCase();
+                    const barColor = suppLower.includes('white')
+                      ? 'bg-[#17365D]'
+                      : suppLower.includes('messer')
+                      ? 'bg-sky-600'
+                      : idx % 2 === 0
+                      ? 'bg-amber-600'
+                      : 'bg-emerald-600';
+                    const unitsStr = Object.entries(unitsObj)
+                      .map(([u, val]) => `${val} ${u}`)
+                      .join(' · ');
+
+                    return (
+                      <div key={supp} className="space-y-1">
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                          <span className="font-semibold text-slate-800 truncate">{supp}</span>
+                          <div className="flex items-center gap-3 shrink-0 font-mono tabular-nums">
+                            <span className="text-slate-500 text-[11px]">{unitsStr}</span>
+                            <span className="font-bold text-[#17365D] w-9 text-right">{pct}%</span>
+                          </div>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                            style={{ width: `${Math.max(pct, 3)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Tendência de Recebimento */}
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#17365D]" />
               <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                 Tendência de Recebimento
               </h3>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Evolução temporal de volume e fluxo de entrada no pátio
-            </p>
+            <span className="text-xs font-mono text-slate-400 tabular-nums">
+              {metrics.totalConvertedQty.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m³ · {metrics.totalRecords} NFs
+            </span>
           </div>
 
-          {/* Seletor Sutil de Métrica no Gráfico */}
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setTrendViewMode('volume')}
-              className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                 trendViewMode === 'volume'
-                  ? 'bg-[#17365D] text-white shadow-xs'
+                  ? 'bg-[#17365D] text-white'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -1129,20 +1437,20 @@ const DashboardGerencialComponent: React.FC = () => {
             <button
               type="button"
               onClick={() => setTrendViewMode('count')}
-              className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                 trendViewMode === 'count'
-                  ? 'bg-[#17365D] text-white shadow-xs'
+                  ? 'bg-[#17365D] text-white'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Entradas (NFs)
+              Entradas
             </button>
             <button
               type="button"
               onClick={() => setTrendViewMode('both')}
-              className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                 trendViewMode === 'both'
-                  ? 'bg-[#17365D] text-white shadow-xs'
+                  ? 'bg-[#17365D] text-white'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -1151,67 +1459,36 @@ const DashboardGerencialComponent: React.FC = () => {
           </div>
         </div>
 
-        {/* Resumo Rápido de Indicadores do Gráfico */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-1">
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
-            <span className="text-[10px] font-bold uppercase text-slate-500 block">Volume Total</span>
-            <span className="text-base font-bold font-mono text-[#17365D]">
-              {metrics.totalConvertedQty.toLocaleString('pt-BR')} m³
-            </span>
-          </div>
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
-            <span className="text-[10px] font-bold uppercase text-slate-500 block">Total Entradas</span>
-            <span className="text-base font-bold font-mono text-slate-800">
-              {metrics.totalRecords} NFs
-            </span>
-          </div>
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
-            <span className="text-[10px] font-bold uppercase text-slate-500 block">Cadência Média</span>
-            <span className="text-base font-bold font-mono text-sky-700">
-              {metrics.dailyTrendData.length > 0 
-                ? (metrics.totalConvertedQty / metrics.dailyTrendData.length).toFixed(1)
-                : '0'} m³/dia
-            </span>
-          </div>
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
-            <span className="text-[10px] font-bold uppercase text-slate-500 block">Conformidade no Período</span>
-            <span className="text-base font-bold font-mono text-emerald-600">
-              {metrics.complianceRate}% Aprovados
-            </span>
-          </div>
-        </div>
-
-        {/* Gráfico de Linhas Recharts */}
-        <div className="h-[280px] w-full pt-2">
+        <div className="h-[240px] w-full">
           {metrics.dailyTrendData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={metrics.dailyTrendData} margin={{ top: 15, right: 15, left: -15, bottom: 5 }}>
+              <LineChart data={metrics.dailyTrendData} margin={{ top: 10, right: 12, left: -16, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis 
-                  dataKey="date" 
-                  tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }} 
-                  axisLine={false} 
-                  tickLine={false} 
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }}
+                  axisLine={false}
+                  tickLine={false}
                 />
-                <YAxis 
+                <YAxis
                   yAxisId="left"
-                  tick={{ fontSize: 10, fill: '#94a3b8' }} 
-                  axisLine={false} 
-                  tickLine={false} 
-                  allowDecimals={false} 
+                  tick={{ fontSize: 10, fill: '#94a3b8' }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
                 />
                 {trendViewMode === 'both' && (
-                  <YAxis 
+                  <YAxis
                     yAxisId="right"
                     orientation="right"
-                    tick={{ fontSize: 10, fill: '#10b981' }} 
-                    axisLine={false} 
-                    tickLine={false} 
-                    allowDecimals={false} 
+                    tick={{ fontSize: 10, fill: '#10b981' }}
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
                   />
                 )}
                 <Tooltip content={<MinimalTooltip unit={trendViewMode === 'count' ? 'NFs' : 'm³'} />} />
-                
+
                 {(trendViewMode === 'volume' || trendViewMode === 'both') && (
                   <Line
                     yAxisId="left"
@@ -1219,10 +1496,10 @@ const DashboardGerencialComponent: React.FC = () => {
                     dataKey="volume"
                     name="Volume (m³)"
                     stroke="#0284c7"
-                    strokeWidth={3}
-                    dot={{ r: 4, fill: '#0284c7', strokeWidth: 2, stroke: '#ffffff' }}
-                    activeDot={{ r: 6, fill: '#17365D' }}
-                    animationDuration={600}
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: '#0284c7', strokeWidth: 2, stroke: '#ffffff' }}
+                    activeDot={{ r: 5.5, fill: '#17365D' }}
+                    animationDuration={500}
                   />
                 )}
 
@@ -1233,129 +1510,80 @@ const DashboardGerencialComponent: React.FC = () => {
                     dataKey="count"
                     name="Entradas (NFs)"
                     stroke="#10b981"
-                    strokeWidth={2.5}
+                    strokeWidth={2}
                     strokeDasharray={trendViewMode === 'both' ? '4 4' : undefined}
-                    dot={{ r: 4, fill: '#10b981', strokeWidth: 2, stroke: '#ffffff' }}
-                    activeDot={{ r: 6, fill: '#047857' }}
-                    animationDuration={600}
+                    dot={{ r: 3.5, fill: '#10b981', strokeWidth: 2, stroke: '#ffffff' }}
+                    activeDot={{ r: 5.5, fill: '#047857' }}
+                    animationDuration={500}
                   />
                 )}
               </LineChart>
             </ResponsiveContainer>
           ) : (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              Nenhum dado temporal disponível para o período filtrado.
+              Sem dados para o período selecionado.
             </div>
           )}
         </div>
-
       </div>
 
-      {/* Painel Pragmático de Distribuição por Fornecedor (Respeitando a Unidade de Medida de Cada Um) */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Truck className="w-4.5 h-4.5 text-[#17365D]" />
-            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Distribuição por Fornecedor Homologado (Unidades Originais)
-            </h4>
-          </div>
-          <span className="text-xs font-mono font-bold text-[#17365D] bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-            {Object.keys(metrics.supplierUnitsMap).length} Fornecedores Mapeados
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {Object.entries(metrics.supplierUnitsMap).map(([supp, unitsObj]) => {
-            const suppVol = metrics.supplierVolumes[supp] || 0;
-            const pct = metrics.totalConvertedQty > 0 ? Math.round((suppVol / metrics.totalConvertedQty) * 100) : 0;
-            const isWhite = supp.toLowerCase().includes('white');
-            const isMesser = supp.toLowerCase().includes('messer');
-
-            const unitsStr = Object.entries(unitsObj)
-              .map(([u, val]) => `${val} ${u}`)
-              .join(' · ') || '0 Unidades';
-
-            return (
-              <div key={supp} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 hover:border-sky-300 transition-all">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className={isWhite ? 'text-[#17365D]' : isMesser ? 'text-sky-700' : 'text-amber-700'}>
-                    {supp}
-                  </span>
-                  <span className="font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200">{pct}%</span>
-                </div>
-
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div 
-                    className={`h-full rounded-full transition-all duration-700 ${
-                      isWhite ? 'bg-[#17365D]' : isMesser ? 'bg-sky-600' : 'bg-amber-600'
-                    }`} 
-                    style={{ width: `${Math.max(pct, 5)}%` }} 
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-600 tracking-wider block">Quantidades Originais:</span>
-                  <p className="text-xs font-mono font-bold text-slate-900 bg-white p-2 rounded-lg border border-slate-200/80 leading-relaxed">
-                    {unitsStr}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Tabela dos Lançamentos Operacionais */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-bold text-[#17365D]">Lançamentos Operacionais Recentes</h4>
-            <span className="text-xs text-slate-500">Exibindo recebimentos com opção de gerar ficha individual PDF</span>
-          </div>
+      {/* Últimos Recebimentos */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <h4 className="text-sm font-bold text-[#17365D]">Últimos Recebimentos</h4>
           <button
-            onClick={() => setActiveTab('historico')}
-            className="text-xs font-semibold text-[#17365D] hover:underline flex items-center gap-1 cursor-pointer"
+            type="button"
+            onClick={() => goToAdminSection('historico')}
+            className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-[#17365D] text-[#17365D] hover:text-white border border-sky-200 hover:border-[#17365D] text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <span>Ver Tabela Completa</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>Visualizar Tabela Completa</span>
           </button>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-4">Data/Hora</th>
-                <th className="py-3 px-4">Nota Fiscal</th>
-                <th className="py-3 px-4">Tipo de Gás</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
+                <th className="py-3 px-4">Data</th>
+                {showMultiCompanyCol && <th className="py-3 px-4">Empresa</th>}
+                <th className="py-3 px-4">NF</th>
+                <th className="py-3 px-4">Gás</th>
                 <th className="py-3 px-4">Fornecedor</th>
-                <th className="py-3 px-4 text-right">Qtd Original</th>
-                <th className="py-3 px-4 text-right">Qtd Convertida</th>
+                <th className="py-3 px-4 text-right">Qtd</th>
+                <th className="py-3 px-4 text-right">Convertida</th>
                 <th className="py-3 px-4">Setor</th>
                 <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-center">Foto</th>
-                <th className="py-3 px-4 text-center">Ações</th>
+                <th className="py-3 px-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredReceipts.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
-                    <p className="font-semibold text-slate-500 mb-1">Nenhum recebimento registrado</p>
-                    <p className="text-[11px] text-slate-400">Utilize o formulário para registrar a primeira entrada de gases.</p>
+                  <td colSpan={showMultiCompanyCol ? 10 : 9} className="py-12 text-center text-slate-400">
+                    Nenhum recebimento registrado.
                   </td>
                 </tr>
               ) : (
                 filteredReceipts.slice(0, 8).map((receipt) => {
+                  const lineItems = getReceiptItems(receipt);
+                  const isMulti = lineItems.length > 1;
+                  const isConforme = receipt.overallStatus === 'conforme';
+                  const rowCompanyShort = companyShortNames[receipt.companyId || 'EGSA'] || receipt.companyId || 'EGSA';
                   return (
                     <tr key={receipt.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
-                        {receipt.date.split('-').reverse().join('/')} <span className="text-slate-400">{receipt.time}</span>
+                      <td className="py-3 px-4 font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        {receipt.date.split('-').reverse().join('/')}{' '}
+                        <span className="text-slate-400 text-[11px]">{receipt.time}</span>
                       </td>
-                      <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                      {showMultiCompanyCol && (
+                        <td className="py-3 px-4 font-semibold text-[#17365D] whitespace-nowrap">
+                          {rowCompanyShort}
+                        </td>
+                      )}
+                      <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span>{receipt.invoiceNumber}</span>
+                          <span className="font-mono tabular-nums">{receipt.invoiceNumber}</span>
                           {receipt.invoiceAttachmentUrl && (
                             <button
                               onClick={(e) => {
@@ -1365,99 +1593,98 @@ const DashboardGerencialComponent: React.FC = () => {
                                   title: `Nota Fiscal: ${receipt.invoiceNumber}`,
                                   subtitle: receipt.invoiceAttachmentName || 'Documento Fiscal Anexado',
                                   isPdf: receipt.invoiceAttachmentType === 'pdf',
-                                  fileName: receipt.invoiceAttachmentName
+                                  fileName: receipt.invoiceAttachmentName,
+                                  companyName: rowCompanyShort || selectedCompany.displayName
                                 });
                               }}
                               className={`p-1 rounded transition-colors cursor-pointer ${
-                                receipt.invoiceAttachmentType === 'pdf' 
-                                  ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' 
+                                receipt.invoiceAttachmentType === 'pdf'
+                                  ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
                                   : 'bg-sky-50 text-sky-700 hover:bg-sky-100'
                               }`}
-                              title={`Ver ${receipt.invoiceAttachmentType === 'pdf' ? 'PDF' : 'foto'} da NF anexada`}
+                              title="Ver anexo da NF"
                             >
                               <Paperclip className="w-3 h-3" />
                             </button>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-medium text-slate-800 max-w-xs truncate" title={receipt.gasFullName}>
-                        {receipt.gasName}
+                      <td
+                        className="py-3 px-4 font-medium text-slate-800 max-w-xs truncate"
+                        title={isMulti ? lineItems.map(i => `${i.gasName}: ${i.quantity} ${i.unit}`).join(' · ') : receipt.gasFullName}
+                      >
+                        {isMulti ? `${lineItems.length} gases · ${lineItems.map(i => i.gasCode).join(', ')}` : receipt.gasName}
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-semibold text-[#17365D]">{receipt.supplier}</span>
+                      <td className="py-3 px-4 font-semibold text-[#17365D] whitespace-nowrap">
+                        {receipt.supplier}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
-                        {receipt.quantity} {receipt.unit}
+                      <td className="py-3 px-4 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        {receipt.quantity} <span className="text-[11px] text-slate-400 font-sans">{receipt.unit}</span>
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                        {receipt.convertedQuantity}
+                        {receipt.convertedQuantity} <span className="text-[11px] font-normal text-slate-400">m³</span>
                       </td>
                       <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
                         {receipt.sector}
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                          receipt.overallStatus === 'conforme'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : receipt.overallStatus === 'divergencia'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {receipt.overallStatus === 'conforme' ? 'Conforme' : receipt.overallStatus === 'divergencia' ? 'Divergência' : 'Pendente'}
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                            isConforme ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${isConforme ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                          {isConforme ? 'Conforme' : 'Não conforme'}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        {receipt.photoDataUrl ? (
-                          <button
-                            onClick={() => setPhotoModalData({
-                              url: receipt.photoDataUrl!,
-                              title: receipt.gasName,
-                              subtitle: `NF: ${receipt.invoiceNumber} · ${receipt.date}`
-                            })}
-                            className="p-1 rounded hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
-                            title="Visualizar Foto"
-                          >
-                            <Camera className="w-4 h-4 text-sky-600" />
-                          </button>
-                        ) : (
-                          <span className="text-slate-300">-</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-0.5">
+                          {receipt.photoDataUrl && (
+                            <button
+                              onClick={() => setPhotoModalData({
+                                url: receipt.photoDataUrl!,
+                                title: receipt.gasName,
+                                subtitle: `NF: ${receipt.invoiceNumber} · ${receipt.date}`,
+                                companyName: selectedCompany.displayName
+                              })}
+                              className="p-1.5 rounded-lg hover:bg-sky-100 text-sky-600 transition-colors cursor-pointer"
+                              title="Visualizar Foto"
+                            >
+                              <Camera className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             onClick={() => {
                               exportIndividualReceiptPdf(receipt);
                               showToast('Ficha individual PDF baixada com sucesso!', 'success');
                             }}
                             className="p-1.5 rounded-lg hover:bg-sky-100 text-sky-700 transition-colors cursor-pointer"
-                            title="Baixar Ficha Individual (PDF)"
+                            title="Baixar PDF"
                           >
-                            <FileDown className="w-4 h-4 text-sky-700" />
+                            <FileDown className="w-3.5 h-3.5" />
                           </button>
-                          
                           <button
                             onClick={() => setSelectedReceiptForDetail(receipt)}
                             className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
-                            title="Ver Detalhes do Recebimento"
+                            title="Ver Detalhes"
                           >
-                            <Eye className="w-4 h-4" />
+                            <Eye className="w-3.5 h-3.5" />
                           </button>
                           {isMasterAuthenticated && (
                             <>
                               <button
                                 onClick={() => setSelectedReceiptForEdit(receipt)}
                                 className="p-1.5 rounded-lg hover:bg-sky-100 text-sky-700 transition-colors cursor-pointer"
-                                title="Editar Registro"
+                                title="Editar"
                               >
-                                <Edit3 className="w-4 h-4" />
+                                <Edit3 className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => setReceiptToDelete(receipt)}
                                 className="p-1.5 rounded-lg hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
-                                title="Excluir Registro"
+                                title="Excluir"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </>
                           )}
@@ -1478,3 +1705,4 @@ const DashboardGerencialComponent: React.FC = () => {
 
 export const DashboardGerencial = React.memo(DashboardGerencialComponent);
 export default DashboardGerencial;
+

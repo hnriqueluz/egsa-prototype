@@ -1,8 +1,28 @@
-export type SupplierName = 'White Martins' | 'Messer' | 'Copa Energia';
+export type CompanyId = 'EGSA' | 'MILLENIUM' | 'DRINO' | 'ARCPIRA';
 
-export type UnitType = 'Cilindros' | 'Cesta' | 'm³' | 'Litros' | 'Kg' | 'Unidades' | 'Tonelada';
+export type SupplierName =
+  | 'White Martins'
+  | 'Messer'
+  | 'Copa Energia'
+  | 'Nacional'
+  | 'GH Granado'
+  | 'Jaguarigas'
+  | (string & {});
 
-export type SectorType = 
+export type UnitType =
+  | 'Cilindros'
+  | 'Cilindro'
+  | 'Cesta'
+  | 'm³'
+  | 'Litros'
+  | 'Litro'
+  | 'Kg'
+  | 'Unidades'
+  | 'Unidade'
+  | 'Tonelada'
+  | (string & {});
+
+export type SectorType =
   | 'Criogenia'
   | 'Vaso'
   | 'Semi Acabado'
@@ -11,11 +31,13 @@ export type SectorType =
   | 'Reforma'
   | 'Banco de Corte'
   | 'Cozinha'
-  | 'Oficina';
+  | 'Oficina'
+  | 'Produção'
+  | (string & {});
 
-export type QuantityCheck = 'Conforme' | 'Com divergência' | 'Pendente';
+export type QuantityCheck = 'Conforme' | 'Não conforme';
 export type PackageCondition = 'Conforme' | 'Não conforme';
-export type DocCheck = 'Conforme' | 'Com divergência' | 'Pendente';
+export type DocCheck = 'Conforme' | 'Não conforme';
 
 export type OverallStatus = 'conforme' | 'divergencia' | 'pendente';
 
@@ -26,10 +48,75 @@ export interface GasItem {
   fullName: string;
   supplier: SupplierName;
   defaultUnit: UnitType;
+  active?: boolean;
+}
+
+export interface CompanyConversionException {
+  itemReference: string;
+  matchKeywords: string[];
+  factor: number;
+  application: string;
+}
+
+export interface CompanyProfile {
+  id: CompanyId;
+  displayName: string;
+  shortName: string;
+  tagline: string;
+  isPrimary?: boolean;
+  sourceFile?: string;
+  gasCatalog: GasItem[];
+  suppliers: SupplierName[];
+  sectors: SectorType[];
+  units: UnitType[];
+  defaultUnit: UnitType;
+  defaultSector: SectorType;
+  conferenceRules: {
+    quantityCheckOptions: QuantityCheck[];
+    packageConditionOptions: PackageCondition[];
+    docCheckOptions: DocCheck[];
+  };
+  conversionRules: {
+    unitFactors: Record<string, number>;
+    itemExceptions: CompanyConversionException[];
+    generalRuleNote: string;
+  };
+  sourceObservations?: string[];
+}
+
+export interface CompanyConfigOverride {
+  companyId: CompanyId;
+  gasCatalog: GasItem[];
+  suppliers: SupplierName[];
+  sectors: SectorType[];
+  units: UnitType[];
+  defaultUnit: UnitType;
+  defaultSector: SectorType;
+  conversionRules: {
+    unitFactors: Record<string, number>;
+    itemExceptions: CompanyConversionException[];
+    generalRuleNote: string;
+  };
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface GasReceiptItem {
+  id: string;
+  gasId?: string;
+  gasCode: string;
+  gasName: string;
+  gasFullName: string;
+  supplier: SupplierName;
+  quantity: number;
+  unit: UnitType;
+  conversionFactor: number;
+  convertedQuantity: number;
 }
 
 export interface GasReceipt {
   id: string;
+  companyId: CompanyId;
   dateTime: string; // ISO string or YYYY-MM-DDTHH:mm
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
@@ -42,6 +129,7 @@ export interface GasReceipt {
   unit: UnitType;
   conversionFactor: number;
   convertedQuantity: number;
+  items?: GasReceiptItem[];
   sector: SectorType;
   responsiblePerson: string;
   quantityCheck: QuantityCheck;
@@ -56,10 +144,21 @@ export interface GasReceipt {
   createdAt: string;
 }
 
+export type PeriodFilter =
+  | ''
+  | 'today'
+  | '7d'
+  | '15d'
+  | '30d'
+  | '90d'
+  | 'this_month'
+  | 'last_month'
+  | 'this_year';
+
 export interface FilterState {
   search: string;
-  startDate: string;
-  endDate: string;
+  period: PeriodFilter; // '' for all periods
+  companyIds: CompanyId[];
   supplier: string; // '' for all
   sector: string; // '' for all
   gasType: string; // '' for all
@@ -73,7 +172,8 @@ export interface MasterUser {
   role: 'master';
 }
 
-export type AccessMode = 'welcome' | 'patio' | 'master';
+export type AccessMode = 'patio' | 'master';
 
-export type ViewTab = 'formulario' | 'dashboard' | 'historico';
+export type AdminSection = 'dashboard' | 'historico' | 'controle' | 'onboarding';
 
+export type ViewTab = 'formulario' | 'admin' | 'dashboard' | 'historico' | 'onboarding';

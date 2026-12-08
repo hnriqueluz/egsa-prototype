@@ -74,7 +74,7 @@ export const PhotoModal: React.FC = () => {
         {/* Footer com Ações */}
         <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs">
           <span className="text-slate-400 font-mono text-[11px] truncate pr-2">
-            EGSA DO BRASIL · {isPdf ? 'DOCUMENTO FISCAL (PDF)' : 'CARIMBO OFICIAL DE PÁTIO'}
+            {(photoModalData.companyName || 'EGSA DO BRASIL').toUpperCase()} · {isPdf ? 'DOCUMENTO FISCAL (PDF)' : 'CARIMBO OFICIAL DE PÁTIO'}
           </span>
           <button
             onClick={handleDownload}
